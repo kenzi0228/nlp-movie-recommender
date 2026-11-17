@@ -17,7 +17,14 @@ def client():
 def test_health(client):
     r = client.get("/health")
     assert r.status_code == 200
-    assert r.json()["movies"] >= 50
+    assert r.json()["movies"] >= 10_000
+
+
+def test_options(client):
+    data = client.get("/options").json()
+    assert "Science-fiction" in data["genres"]
+    assert len(data["themes"]) >= 20
+    assert data["categories"][0] in {"Drame", "Comédie"}
 
 
 def test_recommend_sci_fi_ai(client):
@@ -33,11 +40,13 @@ def test_recommend_sci_fi_ai(client):
     assert r.status_code == 200
     data = r.json()
     assert len(data["recommendations"]) == 3
-    titles = [rec["movie"]["title"] for rec in data["recommendations"]]
-    # Les films d'IA / SF émouvants doivent dominer le top 3.
-    assert any(t in titles for t in ["Her", "Blade Runner 2049", "Ex Machina", "Wall-E", "Moon"])
-    assert data["category_scores"][0]["category"] == "Science-fiction"
-    assert all(rec["explanation"] for rec in data["recommendations"])
+    # Le top 3 doit être composé de films de science-fiction.
+    for rec in data["recommendations"]:
+        assert "Science-fiction" in rec["movie"]["genres"]
+        assert rec["explanation"]
+        assert 0.0 <= rec["final_score"] <= 1.0
+    assert "Science-fiction" in [c["category"] for c in data["category_scores"][:3]]
+    assert len(data["ranking"]) <= 50
 
 
 def test_hard_filters(client):
