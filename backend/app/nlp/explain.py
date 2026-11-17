@@ -27,6 +27,7 @@ STRUCTURED_LABELS = {
     "era": "période souhaitée",
     "rhythm": "rythme attendu",
     "dark": "tolérance aux contenus sombres",
+    "popularity": "notoriété et note TMDB",
 }
 
 
@@ -35,13 +36,13 @@ def matched_themes_for_movie(
     threshold: float = THEME_MATCH_THRESHOLD,
 ) -> list[tuple[str, float]]:
     """Thèmes du film dont l'embedding est proche de la description utilisateur."""
-    rows = [j for j, (i, _t) in enumerate(catalog.theme_index) if i == movie_index]
-    if not rows:
+    ids = catalog.movie_theme_ids[movie_index]
+    if not ids:
         return []
-    sims = cosine_similarity_matrix(user_description, catalog.theme_embeddings[rows])[0]
+    sims = cosine_similarity_matrix(user_description, catalog.theme_embeddings[ids])[0]
     matched = [
-        (catalog.theme_index[rows[k]][1], float(sims[k]))
-        for k in range(len(rows)) if sims[k] >= threshold
+        (catalog.theme_vocab[ids[k]], float(sims[k]))
+        for k in range(len(ids)) if sims[k] >= threshold
     ]
     return sorted(matched, key=lambda x: -x[1])
 
@@ -96,6 +97,8 @@ def build_explanation(
         sentences.append(
             f"Son atmosphère ({', '.join(movie.moods)}) est proche de ce que vous voulez ressentir."
         )
+    if structured_detail.get("popularity", 0) >= 0.75:
+        sentences.append("C'est aussi un film largement vu et bien noté sur TMDB.")
     if structured_detail.get("dark", 1.0) < 0.7:
         sentences.append(
             "Attention : le film est plus sombre que votre tolérance déclarée, ce qui a été pénalisé."

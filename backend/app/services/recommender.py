@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import numpy as np
 
-from app.config import THEME_MATCH_THRESHOLD, TOP_K
+from app.config import RANKING_SIZE, THEME_MATCH_THRESHOLD, TOP_K
 from app.nlp import explain, scoring
-from app.nlp.embeddings import EmbeddingModel, cosine_similarity_matrix
+from app.nlp.embeddings import EmbeddingModel
 from app.nlp.preprocessing import join_user_texts, normalize_for_lexical
 from app.schemas import (
     CategoryScore, Contribution, QuestionnaireAnswers, Recommendation,
@@ -90,8 +90,9 @@ class Recommender:
         struct, struct_detail = scoring.structured_scores(self.catalog, user, prefs)
         allowed = scoring.hard_filter_mask(self.catalog, prefs)
 
-        # 3. Score final et classement.
-        final = scoring.final_scores(sem, struct)
+        # 3. Prior de popularité, score final et classement.
+        popularity = scoring.popularity_scores(self.catalog)
+        final = scoring.final_scores(sem, struct, popularity)
         final_masked = np.where(allowed, final, -1.0)
         order = np.argsort(-final_masked)
 
@@ -119,6 +120,7 @@ class Recommender:
             movie = self.catalog.movies[idx]
             field_cal = {f: float(fields[f][idx]) for f in fields}
             detail = {k: float(v[idx]) for k, v in struct_detail.items()}
+            detail["popularity"] = float(popularity[idx])
             themes = explain.matched_themes_for_movie(self.catalog, idx, user.description)
             genres = explain.matched_genres(movie, answers.genres)
 
@@ -130,7 +132,10 @@ class Recommender:
                 Contribution(criterion=f"structured:{k}", label=explain.STRUCTURED_LABELS[k],
                              score=round(detail[k], 4),
                              weight=round(scoring.STRUCTURED_WEIGHTS[k] * scoring.STRUCTURED_WEIGHT, 4))
-                for k in detail
+                for k in scoring.STRUCTURED_WEIGHTS
+            ] + [
+                Contribution(criterion="popularity", label=explain.STRUCTURED_LABELS["popularity"],
+                             score=round(detail["popularity"], 4), weight=scoring.POPULARITY_WEIGHT)
             ]
             contributions.sort(key=lambda c: -(c.score * c.weight))
 
@@ -149,15 +154,15 @@ class Recommender:
                 ),
             ))
 
-        # 7. Synthèse du profil : thèmes du catalogue les plus proches de la demande.
-        theme_sims = cosine_similarity_matrix(user.description, self.catalog.theme_embeddings)[0]
-        seen: list[str] = []
-        for j in np.argsort(-theme_sims):
-            t = self.catalog.theme_index[j][1]
-            if t not in seen and theme_sims[j] >= THEME_MATCH_THRESHOLD:
-                seen.append(t)
-            if len(seen) >= 5:
-                break
+        # 7. Synthèse du profil : thèmes reconnus (cosinus ≥ seuil avec la
+        #    description) dans les 10 films les mieux classés, par fréquence.
+        theme_hits: dict[str, float] = {}
+        for idx in order[:10]:
+            if not allowed[idx]:
+                continue
+            for t, sim in explain.matched_themes_for_movie(self.catalog, idx, user.description, THEME_MATCH_THRESHOLD):
+                theme_hits[t] = theme_hits.get(t, 0.0) + sim
+        seen = [t for t, _ in sorted(theme_hits.items(), key=lambda kv: -kv[1])[:5]]
         summary, expectations = explain.build_profile_summary(
             texts["description"], dominant, seen, answers.genres, answers.mood, answers.era,
         )
@@ -167,7 +172,7 @@ class Recommender:
              "category": self.catalog.movies[i].category, "final_score": round(float(final[i]), 4),
              "semantic_score": round(float(sem[i]), 4),
              "lexical_baseline": round(float(lexical[i]), 4)}
-            for i in order if allowed[i]
+            for i in order[:RANKING_SIZE] if allowed[i]
         ]
 
         return RecommendationResponse(

@@ -18,54 +18,65 @@ CACHE_DIR = DATA_DIR / "cache"  # embeddings pré-calculés (ignoré par git)
 EMBEDDING_MODEL = "paraphrase-multilingual-MiniLM-L12-v2"
 
 # Poids des champs textuels dans le score sémantique d'un film.
-# Formule : S_sem = sum(W_i * S_i) / sum(W_i)
-# Le synopsis porte l'essentiel du "sens" du film, d'où son poids dominant.
+# Formule : S_sem = sum(W_i * cal_i(S_i)) / sum(W_i)
+# Les synopsis TMDB sont courts et factuels (l'intrigue), alors que les
+# mots-clés éditoriaux décrivent les thèmes : une demande formulée en termes
+# de thèmes ("l'IA et les relations humaines") est mieux captée par le champ
+# thèmes, d'où son poids légèrement supérieur au synopsis.
 FIELD_WEIGHTS = {
-    "synopsis": 0.40,
-    "themes": 0.25,
-    "mood": 0.20,
-    "keywords": 0.15,
+    "synopsis": 0.30,
+    "themes": 0.35,
+    "mood": 0.15,
+    "keywords": 0.20,
 }
 
 # Bornes de calibrage (low, high) des cosinus SBERT par champ, mesurées
-# empiriquement sur 8 requêtes variées (dont une hors sujet) contre les 60 films :
+# empiriquement sur 8 requêtes variées (dont une hors sujet) contre les
+# 14 008 films du catalogue :
 #   low  ~ médiane des cosinus (un film "quelconque" vaut 0 après calibrage)
-#   high ~ meilleur cosinus observé sur une requête bien ciblée (vaut 1)
+#   high ~ 99,9e centile / meilleur cosinus d'une requête bien ciblée (vaut 1)
 # Les textes courts (thèmes, atmosphère) produisent des cosinus naturellement
 # plus élevés que les synopsis : une borne unique saturerait ces champs.
 FIELD_CALIBRATION = {
-    "synopsis": (0.05, 0.55),
-    "themes": (0.20, 0.75),
+    "synopsis": (0.05, 0.65),
+    "themes": (0.20, 0.80),
     "mood": (0.25, 0.90),
-    "keywords": (0.10, 0.65),
+    "keywords": (0.10, 0.75),
 }
 # Bornes pour un thème individuel (phrase très courte), utilisées pour les
 # thèmes cochés dans le questionnaire.
-THEME_CALIBRATION = (0.10, 0.60)
+THEME_CALIBRATION = (0.15, 0.70)
 
-# Pondération finale entre la partie sémantique (texte libre) et la partie
-# structurée du questionnaire (genres cochés, période, Likert).
-SEMANTIC_WEIGHT = 0.70
-STRUCTURED_WEIGHT = 0.30
+# Pondération finale entre la partie sémantique (texte libre), la partie
+# structurée du questionnaire (genres cochés, période, Likert) et un prior de
+# popularité / qualité TMDB, indépendant de la requête, qui départage les films
+# de sens proche sur un catalogue de 14 000 titres.
+SEMANTIC_WEIGHT = 0.55
+STRUCTURED_WEIGHT = 0.25
+POPULARITY_WEIGHT = 0.20
 
 # Seuil de similarité au-dessus duquel un thème du film est considéré
-# comme "évoqué" par l'utilisateur (sert aux explications).
-THEME_MATCH_THRESHOLD = 0.35
+# comme "évoqué" par l'utilisateur (sert aux explications). Avec ~17 000
+# thèmes uniques, le 99e centile des cosinus est à 0,48 : 0,40 limite les
+# rapprochements fortuits.
+THEME_MATCH_THRESHOLD = 0.40
 
 # Nombre de recommandations renvoyées.
 TOP_K = 3
 
-# Catégories du jeu de données (blocs thématiques), dans l'ordre d'affichage.
-CATEGORIES = [
-    "Science-fiction", "Drame", "Thriller", "Comédie", "Animation",
-    "Horreur", "Action", "Aventure", "Romance", "Historique",
-]
+# Les catégories (blocs thématiques) sont dérivées du catalogue au chargement :
+# genre principal TMDB de chaque film (voir data/prepare_dataset.py).
+
+# Nombre de thèmes proposés en cases à cocher (les plus fréquents du catalogue).
+OPTION_THEMES = 30
+
+# Taille du classement complet renvoyé par l'API (le catalogue en compte ~14 000).
+RANKING_SIZE = 50
 
 # Périodes proposées dans le questionnaire -> valeurs du champ Era du dataset.
 ERA_GROUPS = {
-    "futur": ["Futur", "Futur proche", "Futur lointain"],
+    "futur": ["Futur"],
     "contemporain": ["Contemporain"],
-    "historique": ["Historique", "Antiquité", "XVIIIe siècle",
-                   "Première Guerre mondiale", "Seconde Guerre mondiale"],
+    "historique": ["Historique"],
     "intemporel": ["Intemporel"],
 }
