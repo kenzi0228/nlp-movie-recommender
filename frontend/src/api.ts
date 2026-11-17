@@ -1,0 +1,38 @@
+import type { Options, QuestionnaireAnswers, RecommendationResponse } from "./types";
+
+// En dev, Vite proxifie /api -> http://localhost:8000 (voir vite.config.ts).
+const BASE = import.meta.env.VITE_API_URL ?? "/api";
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, {
+    headers: { "Content-Type": "application/json" },
+    ...init,
+  });
+  if (!res.ok) {
+    let detail = "Erreur serveur";
+    try {
+      const body = await res.json();
+      detail = typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
+    } catch {
+      /* corps non JSON */
+    }
+    throw new Error(detail);
+  }
+  return res.json() as Promise<T>;
+}
+
+export const api = {
+  options: () => request<Options>("/options"),
+  recommend: (answers: QuestionnaireAnswers) => {
+    // Les champs texte vides deviennent null pour respecter le schéma Pydantic.
+    const payload = {
+      ...answers,
+      favorite_memory: answers.favorite_memory.trim() || null,
+      desired_feeling: answers.desired_feeling.trim() || null,
+    };
+    return request<RecommendationResponse>("/recommend", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+};
