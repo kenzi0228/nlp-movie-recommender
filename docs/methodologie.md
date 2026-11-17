@@ -7,35 +7,54 @@ et `backend/app/nlp/scoring.py`.
 
 ## 1. Jeu de données de référence
 
-**Origine.** Dataset construit manuellement par l'équipe (`backend/data/build_dataset.py`
-génère `movies.csv`). Les synopsis sont des reformulations originales en français de
-films largement connus, ce qui garantit des textes homogènes en longueur, en langue et
-en registre. Le sujet recommande un minimum de 50 films ; le catalogue en compte 60,
-répartis sur 10 catégories (blocs thématiques) : Science-fiction, Drame, Thriller,
-Comédie, Animation, Horreur, Action, Aventure, Romance, Historique.
+**Origine.** Kaggle, « The Movies Dataset » (`rounakbanik/the-movies-dataset`),
+export de la base TMDB : 45 466 films avec synopsis (`overview`), genres, mots-clés
+éditoriaux (`keywords.csv`), date de sortie, votes. Téléchargé par
+`backend/data/download_kaggle.py` (fichiers bruts ignorés par git), transformé par
+`backend/data/prepare_dataset.py` en `movies.csv` (versionné, 8 Mo).
 
-**Structure.** `MovieID | Title | Year | Category | Genre | Era | Synopsis | Themes | Mood | Keywords`
+**Filtrage.** On ne garde que les films exploitables sémantiquement :
+identifiant valide, pas de doublon, non « adulte », synopsis d'au moins 120
+caractères, et **au moins 20 votes** (écarte les entrées obscures ou mal
+renseignées). Résultat : **14 008 films**, de 1902 à 2017, 20 catégories.
 
-| Champ | Rôle dans le pipeline |
-|---|---|
-| `Category` | Bloc thématique : agrégation du score de couverture, radar, filtres durs |
-| `Genre` | Genres détaillés (`;`) : correspondance avec les cases cochées |
-| `Era` | Période : correspondance avec le choix « cadre temporel » |
-| `Synopsis` | Texte principal encodé par SBERT (poids 0,40) |
-| `Themes` | 5 thèmes courts (`;`) : encodés en phrase, et un par un pour les explications |
-| `Mood` | 3 adjectifs d'atmosphère (`;`) : comparés au ressenti souhaité |
-| `Keywords` | Expressions descriptives (`;`) : complément du synopsis |
+**Structure.** `MovieID | Title | Year | Category | Genre | Era | Synopsis | Themes | Mood | Keywords | VoteCount | VoteAverage | Language`
 
-**Prétraitement.** Deux niveaux volontairement distincts (`nlp/preprocessing.py`) :
+| Champ | Construction | Rôle dans le pipeline |
+|---|---|---|
+| `Category` | premier genre TMDB, libellé français | bloc thématique : couverture, radar, filtres durs |
+| `Genre` | tous les genres TMDB (`;`), libellés français | correspondance avec les cases cochées |
+| `Era` | heuristique sur les mots-clés (« future », « world war ii », « fairy tale »…) puis sur l'année | correspondance avec le choix « cadre temporel » |
+| `Synopsis` | `overview` + `tagline` | texte principal encodé par SBERT (poids 0,40) |
+| `Themes` | mots-clés TMDB (max 10) | encodés en phrase, et un par un pour les explications |
+| `Mood` | heuristique : 2 adjectifs par genre pour les 2 premiers genres | comparés au ressenti souhaité |
+| `Keywords` | `tagline` + genres (anglais) | vue complémentaire du synopsis |
+
+Les champs `Mood` et `Era` sont **dérivés** (TMDB ne les fournit pas) ; la règle est
+documentée dans `prepare_dataset.py` et c'est une limite connue (§7).
+
+**Langue.** Les synopsis et mots-clés sont en anglais, le questionnaire en français.
+C'est précisément ce que permet le modèle SBERT multilingue : l'espace vectoriel est
+partagé entre langues, une description française est comparable à un synopsis anglais.
+Les adjectifs d'atmosphère sont en français, comme le ressenti saisi par l'utilisateur.
+
+**Déséquilibre des catégories.** Le genre principal TMDB favorise Drame (3 509) et
+Comédie (2 927) ; la Science-fiction n'est première que pour 241 films, car elle est
+souvent listée après Action ou Aventure. Le score structuré compare donc les genres
+cochés à **tous** les genres du film, pas seulement à la catégorie.
+
+**Prétraitement du texte.** Deux niveaux volontairement distincts (`nlp/preprocessing.py`) :
 
 - Pour SBERT : nettoyage léger (espaces, caractères insécables). On conserve la
   casse, les accents et les mots-outils : un modèle contextuel a besoin de la phrase
   entière pour en capturer le sens.
 - Pour la baseline TF-IDF : minuscules, suppression des accents et de la ponctuation,
   car on y compare des tokens et non des phrases.
-- Les listes `a;b;c` sont transformées en phrases naturelles (« Un film sur amour,
-  solitude, technologie. ») avant encodage, pour rester dans le domaine d'entraînement
-  du modèle (phrases plutôt que listes).
+- Les listes `a;b;c` sont transformées en phrases naturelles (« A film about
+  artificial intelligence, dystopia. ») avant encodage, pour rester dans le domaine
+  d'entraînement du modèle (phrases plutôt que listes).
+- Les ~17 000 mots-clés uniques forment un vocabulaire encodé une seule fois ; chaque
+  film y référence ses thèmes par indice (`services/catalog.py`).
 
 ## 2. Moteur d'analyse sémantique
 
@@ -100,26 +119,29 @@ chacune calibrée (§4.2) puis agrégées par la formule du sujet :
 
 ```
 S_sem = Σ W_i · cal_i(S_i) / Σ W_i
-W = { synopsis 0,40 ; thèmes 0,25 ; atmosphère 0,20 × (Likert_atmosphère / 3) ; mots-clés 0,15 }
+W = { synopsis 0,30 ; thèmes 0,35 ; atmosphère 0,15 × (Likert_atmosphère / 3) ; mots-clés 0,20 }
 ```
 
-Le synopsis domine car il porte l'essentiel du sens ; le poids de l'atmosphère est
-modulé par l'importance déclarée (de 0,07 à 0,33).
+Les synopsis TMDB sont courts et racontent l'intrigue, alors que les mots-clés
+éditoriaux nomment les thèmes ; une demande formulée en thèmes (« l'IA et les
+relations humaines ») est mieux captée par le champ thèmes, d'où son poids
+légèrement supérieur. L'atmosphère, dérivée des genres, pèse moins ; son poids est
+modulé par l'importance déclarée (de 0,05 à 0,25).
 
 ### 4.2 Calibrage par champ
 
 Un cosinus SBERT brut n'a pas la même échelle selon la longueur et la forme du texte
 comparé : une phrase courte comme « Une atmosphère sombre, tendue » obtient des
 cosinus bien plus élevés qu'un synopsis de trois phrases. Nous avons mesuré, pour
-8 requêtes variées (dont une hors sujet, « recette de crêpes ») contre les 60 films,
-la médiane et le maximum des cosinus de chaque champ :
+8 requêtes variées (dont une hors sujet, « recette de crêpes ») contre les 14 008
+films, la distribution des cosinus de chaque champ :
 
-| Champ | médiane | p95 | max | bornes retenues [low, high] |
-|---|---|---|---|---|
-| synopsis | 0,19 | 0,41 | 0,56 | [0,05 ; 0,55] |
-| thèmes | 0,48 | 0,63 | 0,77 | [0,20 ; 0,75] |
-| atmosphère | 0,44 | 0,75 | 0,95 | [0,25 ; 0,90] |
-| mots-clés | 0,26 | 0,50 | 0,68 | [0,10 ; 0,65] |
+| Champ | médiane | p95 | p99,9 | max | bornes retenues [low, high] |
+|---|---|---|---|---|---|
+| synopsis | 0,18 | 0,40 | 0,60 | 0,71 | [0,05 ; 0,65] |
+| thèmes | 0,38 | 0,58 | 0,77 | 0,83 | [0,20 ; 0,80] |
+| atmosphère | 0,43 | 0,79 | 0,93 | 0,95 | [0,25 ; 0,90] |
+| mots-clés | 0,32 | 0,57 | 0,77 | 0,79 | [0,10 ; 0,75] |
 
 Chaque champ est recalé linéairement vers [0, 1] avec ses propres bornes :
 
@@ -129,7 +151,12 @@ cal_i(x) = clip((x − low_i) / (high_i − low_i), 0, 1)
 
 Ainsi un film « quelconque » vaut ~0 sur chaque champ et le meilleur film observé
 vaut ~1, sans qu'un champ à cosinus naturellement élevés ne sature à 100 %. Les
-thèmes cochés individuellement (phrases d'un ou deux mots) utilisent [0,10 ; 0,60].
+thèmes cochés individuellement (phrases d'un ou deux mots) utilisent [0,15 ; 0,70].
+
+**Baseline lexicale et langue.** La baseline TF-IDF tombe à ~0 pour une requête en
+français contre des synopsis anglais : aucun mot commun. C'est une illustration
+directe de la limite du matching de mots-clés, que l'approche sémantique
+multilingue dépasse.
 
 ### 4.3 Score structuré
 
@@ -143,18 +170,30 @@ S_str = 0,35·genres + 0,25·thèmes cochés + 0,15·période + 0,15·rythme + 0
 - *période* : 1 si l'ère du film correspond au choix, 0,3 sinon, 0,5 si indifférent.
 - *rythme* : 1 − |Likert_rythme/5 − affinité_rythme(catégorie)|.
 - *tolérance sombre* : 1 − max(0, noirceur(catégorie) − Likert_sombre/5).
-
-### 4.4 Score final et filtres
+### 4.4 Prior de popularité
 
 ```
-S_final = 0,70 · S_sem + 0,30 · S_str
+S_pop = 0,6 · log(1+votes) / log(1+votes_max) + 0,4 · note/10
+```
+
+Sur 14 000 films, la similarité seule fait remonter des titres obscurs dont le
+synopsis colle par hasard (un court-métrage à 22 votes devant « Her »). Ce prior,
+indépendant de la requête, départage les films de sens proche au profit des plus
+vus et mieux notés. Le logarithme évite qu'un blockbuster écrase un film à quelques
+centaines de votes. Il ne peut pas renverser un écart sémantique franc : il pèse
+20 % contre 55 % pour la sémantique.
+
+### 4.5 Score final et filtres
+
+```
+S_final = 0,55 · S_sem + 0,25 · S_str + 0,20 · S_pop
 ```
 
 Les genres « à éviter » et le refus de l'animation sont des **filtres durs** : le film
 est retiré du classement au lieu d'être pénalisé (une contrainte n'est pas une
 préférence).
 
-### 4.5 Score de couverture par catégorie
+### 4.6 Score de couverture par catégorie
 
 Pour chaque bloc thématique, moyenne des 3 meilleurs `S_sem` de ses films.
 C'est l'équivalent du « score de couverture des compétences » du sujet : il mesure à
@@ -183,9 +222,13 @@ période, atmosphère, avertissement si le film dépasse la tolérance déclaré
 
 ## 7. Limites et pistes
 
-- Catalogue de 60 films : suffisant pour la démonstration, mais les scores de
-  couverture dépendent de l'équilibre des catégories. Piste : enrichir depuis TMDB
-  (Kaggle) en gardant les champs Thèmes/Humeur rédigés à la main.
+- `Mood` et `Era` sont déduits par règles (genres, mots-clés) et non annotés : un
+  drame peut être léger, un film « futur » peut se passer de nos jours. Piste :
+  annoter l'atmosphère par classification zero-shot ou par un LLM local.
+- Le dataset s'arrête en 2017 ; environ 1 700 films n'ont aucun mot-clé (leur champ
+  `Themes` retombe sur les genres).
+- Le pré-calcul des embeddings (14 008 × 4 vues + 17 000 thèmes) prend quelques
+  minutes sur CPU au premier démarrage, puis est servi depuis le cache disque.
 - Les bornes de calibrage par champ sont empiriques ; à réestimer si le modèle ou
   le format des textes change.
 - Bonus possibles : explication reformulée par un LLM local (Ollama) à partir des

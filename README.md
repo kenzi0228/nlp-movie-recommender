@@ -12,7 +12,8 @@ Thème choisi : **recommandation de films fondée sur l'analyse sémantique** (T
 1. Un questionnaire web (texte libre, Likert, cases à cocher, choix simples,
    questions guidées) collecte les envies de l'utilisateur.
 2. Les réponses libres sont encodées avec **Sentence-BERT multilingue** et comparées
-   par **similarité cosinus** aux synopsis, thèmes, atmosphères et mots-clés de 60 films.
+   par **similarité cosinus** aux synopsis, thèmes, atmosphères et mots-clés de
+   **14 008 films TMDB** (dataset Kaggle « The Movies Dataset »).
 3. Un **scoring pondéré et justifié** combine similarité sémantique et préférences
    structurées ; les genres exclus sont filtrés.
 4. Le top 3 est renvoyé avec scores, critères contributifs et **explications par
@@ -25,7 +26,7 @@ Thème choisi : **recommandation de films fondée sur l'analyse sémantique** (T
 |---|---|
 | Backend | Python 3.12, FastAPI, sentence-transformers, scikit-learn, pandas |
 | Frontend | React 18, TypeScript, Vite, Recharts |
-| Données | `backend/data/movies.csv` (60 films, généré par `build_dataset.py`) |
+| Données | `backend/data/movies.csv` (14 008 films TMDB, construit par `prepare_dataset.py` depuis Kaggle) |
 
 ## Lancer le projet
 
@@ -39,8 +40,20 @@ pip install -r requirements.txt
 uvicorn app.main:app --reload
 ```
 
-Au premier démarrage le modèle SBERT (~120 Mo) est téléchargé et les embeddings du
-catalogue sont mis en cache dans `backend/data/cache/`.
+Au premier démarrage le modèle SBERT (~120 Mo) est téléchargé et les embeddings des
+14 008 films sont calculés (quelques minutes sur CPU) puis mis en cache dans
+`backend/data/cache/`. Les démarrages suivants sont immédiats.
+
+### Régénérer le dataset depuis Kaggle (optionnel)
+
+`movies.csv` est versionné, cette étape n'est nécessaire que pour changer les filtres.
+Créer un token sur Kaggle (Settings > API), le placer dans `backend/.env`
+(`KAGGLE_API_TOKEN=KGAT_...`, fichier ignoré par git), puis :
+
+```bash
+python data/download_kaggle.py     # movies_metadata.csv + keywords.csv -> data/raw/
+python data/prepare_dataset.py     # filtre, nettoie, dérive les champs -> movies.csv
+```
 
 - Documentation interactive : http://localhost:8000/docs
 - Tests : `pytest` depuis `backend/`
@@ -79,8 +92,9 @@ backend/
       catalog.py         # chargement CSV, embeddings par champ, TF-IDF
       recommender.py     # orchestration du pipeline
   data/
-    build_dataset.py     # génère movies.csv
-    movies.csv
+    download_kaggle.py   # télécharge les fichiers bruts TMDB (Kaggle)
+    prepare_dataset.py   # filtre et dérive les champs -> movies.csv
+    movies.csv           # 14 008 films (versionné)
   tests/
 frontend/
   src/
