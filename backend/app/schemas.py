@@ -89,3 +89,24 @@ class RecommendationResponse(BaseModel):
     recommendations: list[Recommendation]
     ranking: list[dict] = Field(default_factory=list, description="Classement complet (titre, score).")
     scoring_formula: str
+
+
+# --- Bonus A : explications personnalisées par un LLM (facultatif)
+
+class LLMExplainRequest(BaseModel):
+    """Le client renvoie les résultats du moteur ; le LLM ne fait que les reformuler."""
+    description: str = Field(..., min_length=10, description="Demande libre de l'utilisateur.")
+    profile: UserProfileSummary
+    recommendations: list[Recommendation] = Field(..., min_length=1, max_length=5)
+
+
+class LLMExplanation(BaseModel):
+    movie_id: str
+    text: str
+
+
+class LLMExplainResponse(BaseModel):
+    provider: str
+    model: str | None
+    profile_summary: str
+    explanations: list[LLMExplanation]

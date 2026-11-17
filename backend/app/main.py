@@ -18,9 +18,11 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import OPTION_THEMES
+from app.nlp import llm_explain
 from app.nlp.embeddings import EmbeddingModel
-from app.schemas import QuestionnaireAnswers, RecommendationResponse
+from app.schemas import LLMExplainRequest, LLMExplainResponse, QuestionnaireAnswers, RecommendationResponse
 from app.services.catalog import build_catalog
+from app.services.llm import LLMClient, LLMError
 from app.services.recommender import Recommender
 
 load_dotenv()
@@ -36,7 +38,9 @@ async def lifespan(_app: FastAPI):
     embedder = EmbeddingModel()
     catalog = build_catalog(embedder)
     state["recommender"] = Recommender(catalog, embedder)
-    logger.info("Moteur prêt : %d films, modèle %s", len(catalog), embedder.model_name)
+    state["llm"] = LLMClient()  # bonus facultatif, "none" par défaut
+    logger.info("Moteur prêt : %d films, modèle %s, LLM %s",
+                len(catalog), embedder.model_name, state["llm"].describe())
     yield
     state.clear()
 
@@ -61,10 +65,18 @@ def get_recommender() -> Recommender:
     return rec
 
 
+def get_llm() -> LLMClient:
+    return state.get("llm") or LLMClient()
+
+
 @app.get("/health")
 def health() -> dict:
     rec = get_recommender()
-    return {"status": "ok", "movies": len(rec.catalog), "model": rec.embedder.model_name}
+    llm = get_llm()
+    return {
+        "status": "ok", "movies": len(rec.catalog), "model": rec.embedder.model_name,
+        "llm": {**llm.describe(), "available": llm.available()},
+    }
 
 
 @app.get("/movies")
@@ -89,3 +101,24 @@ def recommend(answers: QuestionnaireAnswers) -> RecommendationResponse:
     except Exception:  # noqa: BLE001 - on masque l'erreur technique au client
         logger.exception("Échec de la recommandation")
         raise HTTPException(status_code=500, detail="Impossible de calculer les recommandations.")
+
+
+@app.post("/explain-llm", response_model=LLMExplainResponse)
+def explain_with_llm(req: LLMExplainRequest) -> LLMExplainResponse:
+    """
+    Bonus A : reformulation personnalisée des explications par un LLM.
+    Le moteur reste la source de vérité : le LLM reçoit profil, scores,
+    recommandations et critères, et ne doit rien inventer.
+    """
+    llm = get_llm()
+    if not llm.enabled:
+        raise HTTPException(status_code=503, detail="Aucun LLM configuré (LLM_PROVIDER=none).")
+    try:
+        raw = llm.chat(llm_explain.SYSTEM_PROMPT, llm_explain.build_user_prompt(req))
+    except LLMError as exc:
+        raise HTTPException(status_code=502, detail=str(exc))
+    summary, explanations = llm_explain.parse_llm_output(raw, req)
+    return LLMExplainResponse(
+        provider=llm.settings.provider, model=llm.settings.model,
+        profile_summary=summary, explanations=explanations,
+    )
