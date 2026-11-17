@@ -70,6 +70,9 @@ button.ghost { background: transparent; color: var(--muted); border: 1px solid #
 .reco .meta { color: var(--muted); font-size: 0.9rem; margin-bottom: 8px; }
 .reco .synopsis { color: #c9cfdb; font-size: 0.95rem; }
 .reco .explanation { background: var(--panel-2); border-left: 3px solid var(--accent-2); padding: 10px 12px; border-radius: 8px; margin-top: 10px; font-size: 0.93rem; }
+.reco .explanation.llm, .card .explanation.llm { border-left-color: #c48cff; background: #241f33; margin-top: 10px; }
+.llm-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+.llm-bar .hint { margin: 0; }
 .scorebar { height: 8px; background: #2d3242; border-radius: 4px; overflow: hidden; margin: 6px 0; }
 .scorebar > div { height: 100%; background: linear-gradient(90deg, var(--accent-2), var(--accent)); }
 .badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }

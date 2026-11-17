@@ -1,4 +1,4 @@
-import type { Options, QuestionnaireAnswers, RecommendationResponse } from "./types";
+import type { HealthInfo, LLMExplainResponse, Options, QuestionnaireAnswers, RecommendationResponse } from "./types";
 
 // En dev, Vite proxifie /api -> http://localhost:8000 (voir vite.config.ts).
 const BASE = import.meta.env.VITE_API_URL ?? "/api";
@@ -23,6 +23,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   options: () => request<Options>("/options"),
+  health: () => request<HealthInfo>("/health"),
+  // Bonus A : le LLM reformule les résultats du moteur, qu'on lui renvoie tels quels.
+  explainLLM: (description: string, result: RecommendationResponse) =>
+    request<LLMExplainResponse>("/explain-llm", {
+      method: "POST",
+      body: JSON.stringify({ description, profile: result.profile, recommendations: result.recommendations }),
+    }),
   recommend: (answers: QuestionnaireAnswers) => {
     // Les champs texte vides deviennent null pour respecter le schéma Pydantic.
     const payload = {

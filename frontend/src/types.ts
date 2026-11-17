@@ -75,6 +75,20 @@ export interface RecommendationResponse {
   scoring_formula: string;
 }
 
+export interface HealthInfo {
+  status: string;
+  movies: number;
+  model: string;
+  llm: { provider: string; model: string | null; available: boolean };
+}
+
+export interface LLMExplainResponse {
+  provider: string;
+  model: string | null;
+  profile_summary: string;
+  explanations: { movie_id: string; text: string }[];
+}
+
 export const DEFAULT_ANSWERS: QuestionnaireAnswers = {
   description: "",
   favorite_memory: "",

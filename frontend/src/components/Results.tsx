@@ -1,8 +1,10 @@
+import { useEffect, useState } from "react";
 import {
   Bar, BarChart, CartesianGrid, Legend, PolarAngleAxis, PolarGrid, PolarRadiusAxis,
   Radar, RadarChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
-import type { QuestionnaireAnswers, Recommendation, RecommendationResponse } from "../types";
+import { api } from "../api";
+import type { HealthInfo, LLMExplainResponse, QuestionnaireAnswers, Recommendation, RecommendationResponse } from "../types";
 
 interface Props {
   result: RecommendationResponse;
@@ -12,7 +14,7 @@ interface Props {
 
 const pct = (x: number) => `${Math.round(x * 100)} %`;
 
-function RecommendationCard({ rec }: { rec: Recommendation }) {
+function RecommendationCard({ rec, llmText }: { rec: Recommendation; llmText?: string }) {
   const m = rec.movie;
   return (
     <div className="card reco">
@@ -43,6 +45,7 @@ function RecommendationCard({ rec }: { rec: Recommendation }) {
         </div>
         <p className="synopsis">{m.synopsis}</p>
         <div className="explanation">{rec.explanation}</div>
+        {llmText && <div className="explanation llm">✨ {llmText}</div>}
         <details>
           <summary>Détail des critères contributifs</summary>
           <table className="ranking">
@@ -64,6 +67,30 @@ function RecommendationCard({ rec }: { rec: Recommendation }) {
 }
 
 export default function Results({ result, answers, onReset }: Props) {
+  // Bonus A : état du LLM (facultatif) et explications reformulées.
+  const [health, setHealth] = useState<HealthInfo | null>(null);
+  const [llm, setLlm] = useState<LLMExplainResponse | null>(null);
+  const [llmLoading, setLlmLoading] = useState(false);
+  const [llmError, setLlmError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api.health().then(setHealth).catch(() => setHealth(null));
+  }, []);
+
+  async function askLLM() {
+    setLlmLoading(true);
+    setLlmError(null);
+    try {
+      setLlm(await api.explainLLM(answers.description, result));
+    } catch (e) {
+      setLlmError((e as Error).message);
+    } finally {
+      setLlmLoading(false);
+    }
+  }
+  const llmAvailable = health?.llm.available ?? false;
+  const llmByMovie = new Map((llm?.explanations ?? []).map((e) => [e.movie_id, e.text]));
+
   const radarData = result.category_scores.map((c) => ({ category: c.category, affinite: Math.round(c.score * 100) }));
   const barData = result.ranking.slice(0, 10).map((r) => ({
     title: r.title.length > 22 ? r.title.slice(0, 21) + "…" : r.title,
@@ -87,6 +114,21 @@ export default function Results({ result, answers, onReset }: Props) {
           <p className="synopsis">« {answers.description} »</p>
           {answers.desired_feeling && <p className="synopsis">Ressenti souhaité : « {answers.desired_feeling} »</p>}
         </details>
+        {llm?.profile_summary && <div className="explanation llm">✨ {llm.profile_summary}</div>}
+        <div className="llm-bar">
+          <button type="button" className="ghost" disabled={!llmAvailable || llmLoading} onClick={askLLM}>
+            {llmLoading && <span className="spinner" />}
+            Reformuler avec l'IA (bonus)
+          </button>
+          <span className="hint">
+            {health === null
+              ? "État du LLM inconnu."
+              : llmAvailable
+                ? `LLM : ${health.llm.provider} / ${health.llm.model}. Le LLM reformule les résultats du moteur, il ne les modifie pas.`
+                : "Aucun LLM configuré (LLM_PROVIDER dans backend/.env). Le moteur fonctionne sans."}
+          </span>
+        </div>
+        {llmError && <p className="error">{llmError}</p>}
       </div>
 
       <div className="grid-2">
@@ -123,7 +165,7 @@ export default function Results({ result, answers, onReset }: Props) {
 
       <h2 style={{ margin: "8px 0 12px" }}>Nos 3 recommandations</h2>
       {result.recommendations.map((rec) => (
-        <RecommendationCard key={rec.movie.movie_id} rec={rec} />
+        <RecommendationCard key={rec.movie.movie_id} rec={rec} llmText={llmByMovie.get(rec.movie.movie_id)} />
       ))}
 
       <div className="card">
