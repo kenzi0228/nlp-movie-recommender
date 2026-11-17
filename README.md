@@ -6,6 +6,8 @@ Thème choisi : **recommandation de films fondée sur l'analyse sémantique** (T
 
 - Sujet complet : [docs/sujet-projet-nlp.pdf](docs/sujet-projet-nlp.pdf)
 - Méthodologie et justification des choix : [docs/methodologie.md](docs/methodologie.md)
+- Notebook de reproductibilité (Kaggle → `movies.csv` → embeddings → recommandation) :
+  [notebooks/01_preparation_donnees.ipynb](notebooks/01_preparation_donnees.ipynb)
 
 ## Fonctionnement
 
@@ -58,6 +60,17 @@ python data/prepare_dataset.py     # filtre, nettoie, dérive les champs -> movi
 - Documentation interactive : http://localhost:8000/docs
 - Tests : `pytest` depuis `backend/`
 
+### Notebook de reproductibilité
+
+Rejoue toutes les transformations de données avec leurs effectifs et graphiques,
+en réutilisant les fonctions du backend. Depuis `backend/` avec le venv activé :
+
+```bash
+pip install nbformat nbconvert ipykernel matplotlib
+python -m ipykernel install --user --name nlp-movie --display-name "Python (nlp-movie)"
+jupyter notebook ../notebooks/01_preparation_donnees.ipynb
+```
+
 ### Frontend (port 5173)
 
 ```bash
@@ -100,6 +113,8 @@ frontend/
   src/
     components/Questionnaire.tsx   # questionnaire multi-étapes
     components/Results.tsx         # profil, radar, barres, top 3, classement
+notebooks/
+  01_preparation_donnees.ipynb     # reproductibilité : Kaggle -> movies.csv -> embeddings
 docs/
 ```
 
