@@ -41,6 +41,20 @@ MIN_VOTES = 20          # seuil de popularité minimale
 MIN_OVERVIEW_CHARS = 120
 MAX_THEMES = 10
 
+# Mots-clés TMDB "techniques" ou de production, sans valeur sémantique pour
+# décrire une histoire : retirés des thèmes.
+META_KEYWORDS = {
+    "independent film", "duringcreditsstinger", "aftercreditsstinger", "sequel",
+    "woman director", "remake", "short", "short film", "silent film", "3d",
+    "tv movie", "tv show in film", "based on movie", "based on tv series",
+    "based on novel", "based on comic", "based on play or musical", "based on young adult novel",
+    "based on video game", "based on manga", "based on cartoon", "based on true story",
+    "marvel cinematic universe", "dc comics", "marvel comic", "anthology", "spin off",
+    "prequel", "live action and animation", "black and white", "biography", "documentary",
+    "mockumentary", "found footage", "direct to video", "film noir", "cult film", "b movie",
+    "erotic movie", "softcore", "sex comedy", "parody", "spoof", "satire",
+}
+
 # Libellés français des genres TMDB.
 GENRE_FR = {
     "Action": "Action", "Adventure": "Aventure", "Animation": "Animation",
@@ -129,7 +143,10 @@ def main() -> None:
     category_counter: Counter = Counter()
     for r in meta.sort_values("vote_count", ascending=False).itertuples(index=False):
         genres_en: list[str] = r.genres_en
-        kws: list[str] = kw_map.get(r.id, [])
+        # Mots-clés éditoriaux, sans les étiquettes techniques (voir META_KEYWORDS).
+        # "based on true story" reste utile pour l'ère, on le lit avant filtrage.
+        raw_kws: list[str] = kw_map.get(r.id, [])
+        kws = [k for k in raw_kws if k.lower() not in META_KEYWORDS]
         tagline = str(r.tagline).strip() if isinstance(r.tagline, str) else ""
         synopsis = str(r.overview).strip()
         if tagline:
@@ -147,7 +164,7 @@ def main() -> None:
             "Year": r.year,
             "Category": category,
             "Genre": ";".join(GENRE_FR.get(g, g) for g in genres_en),
-            "Era": infer_era(kws, r.year),
+            "Era": infer_era(raw_kws, r.year),
             "Synopsis": " ".join(synopsis.split()),
             "Themes": ";".join(kws[:MAX_THEMES]),
             "Mood": ";".join(moods) or "neutre",
