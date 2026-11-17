@@ -1,0 +1,57 @@
+"""
+Tests d'intégration du moteur (nécessitent le modèle SBERT, téléchargé au
+premier lancement). Lancer : `pytest` depuis `backend/`.
+"""
+import pytest
+from fastapi.testclient import TestClient
+
+from app.main import app
+
+
+@pytest.fixture(scope="module")
+def client():
+    with TestClient(app) as c:
+        yield c
+
+
+def test_health(client):
+    r = client.get("/health")
+    assert r.status_code == 200
+    assert r.json()["movies"] >= 50
+
+
+def test_recommend_sci_fi_ai(client):
+    payload = {
+        "description": "Un film de science-fiction émouvant qui explore les relations humaines, "
+                       "l'intelligence artificielle et l'avenir de la société.",
+        "desired_feeling": "Être touché et réfléchir à la condition humaine.",
+        "genres": ["Science-fiction"],
+        "mood": "emouvant",
+        "importance_emotion": 5,
+    }
+    r = client.post("/recommend", json=payload)
+    assert r.status_code == 200
+    data = r.json()
+    assert len(data["recommendations"]) == 3
+    titles = [rec["movie"]["title"] for rec in data["recommendations"]]
+    # Les films d'IA / SF émouvants doivent dominer le top 3.
+    assert any(t in titles for t in ["Her", "Blade Runner 2049", "Ex Machina", "Wall-E", "Moon"])
+    assert data["category_scores"][0]["category"] == "Science-fiction"
+    assert all(rec["explanation"] for rec in data["recommendations"])
+
+
+def test_hard_filters(client):
+    payload = {
+        "description": "Une histoire terrifiante de maison hantée et de possession démoniaque.",
+        "excluded_genres": ["Horreur"],
+    }
+    r = client.post("/recommend", json=payload)
+    assert r.status_code == 200
+    for rec in r.json()["recommendations"]:
+        assert rec["movie"]["category"] != "Horreur"
+        assert "Horreur" not in rec["movie"]["genres"]
+
+
+def test_validation(client):
+    r = client.post("/recommend", json={"description": "court"})
+    assert r.status_code == 422
