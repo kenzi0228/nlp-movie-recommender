@@ -4,11 +4,17 @@ Mécanisme de scoring sémantique (exigence 4 du sujet).
 Pour chaque film du catalogue on calcule :
 
 1. Un score sémantique S_sem, moyenne pondérée de similarités cosinus
-   entre les embeddings SBERT des réponses libres de l'utilisateur et
-   quatre vues textuelles du film :
+   calibrées entre les embeddings SBERT des réponses libres de
+   l'utilisateur et quatre vues textuelles du film :
 
-        S_sem = sum_i(W_i * S_i) / sum_i(W_i)
+        S_sem = sum_i(W_i * cal_i(S_i)) / sum_i(W_i)
         i in {synopsis, themes, mood, keywords}
+
+   cal_i recale linéairement le cosinus brut S_i vers [0, 1] avec des
+   bornes propres à chaque champ (`config.FIELD_CALIBRATION`) : un texte
+   court comme « Une atmosphère sombre, tendue » obtient naturellement des
+   cosinus plus élevés qu'un synopsis de trois phrases, et une borne
+   unique ferait saturer ces champs à 100 %.
 
    Les poids W_i viennent de `config.FIELD_WEIGHTS` ; le poids de
    l'atmosphère est modulé par la réponse Likert "importance de
@@ -21,11 +27,9 @@ Pour chaque film du catalogue on calcule :
 
 3. Le score final :
 
-        S_final = alpha * S_sem_cal + beta * S_str,  alpha=0.7, beta=0.3
+        S_final = alpha * S_sem + beta * S_str,  alpha=0.7, beta=0.3
 
-   où S_sem_cal est S_sem recalé linéairement de l'intervalle typique des
-   cosinus SBERT ([0.10, 0.60]) vers [0, 1], pour que les deux composantes
-   soient comparables.
+   Les deux composantes sont dans [0, 1] et donc comparables.
 
 Des filtres durs (genres exclus, refus de l'animation) retirent un film du
 classement au lieu de le pénaliser : ce sont des contraintes, pas des
@@ -37,13 +41,12 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from app.config import ERA_GROUPS, FIELD_WEIGHTS, SEMANTIC_WEIGHT, STRUCTURED_WEIGHT
+from app.config import (
+    ERA_GROUPS, FIELD_CALIBRATION, FIELD_WEIGHTS, SEMANTIC_WEIGHT,
+    STRUCTURED_WEIGHT, THEME_CALIBRATION,
+)
 from app.nlp.embeddings import cosine_similarity_matrix
 from app.services.catalog import Catalog, Movie
-
-# Bornes de recalage des cosinus SBERT (observées empiriquement sur le
-# modèle multilingue MiniLM : < 0.10 = sans rapport, > 0.60 = quasi paraphrase).
-COSINE_LOW, COSINE_HIGH = 0.10, 0.60
 
 # Affinité "rythme / action" de chaque catégorie (0 = contemplatif, 1 = frénétique).
 RHYTHM_AFFINITY = {
@@ -84,9 +87,15 @@ class StructuredPrefs:
     open_to_animation: bool
 
 
-def calibrate(cosine: np.ndarray | float) -> np.ndarray | float:
-    """Recale un cosinus SBERT vers [0, 1] (voir COSINE_LOW / COSINE_HIGH)."""
-    return np.clip((cosine - COSINE_LOW) / (COSINE_HIGH - COSINE_LOW), 0.0, 1.0)
+def calibrate(cosine: np.ndarray | float, bounds: tuple[float, float] = THEME_CALIBRATION) -> np.ndarray | float:
+    """Recale linéairement un cosinus SBERT de [low, high] vers [0, 1] (avec clip)."""
+    low, high = bounds
+    return np.clip((cosine - low) / (high - low), 0.0, 1.0)
+
+
+def calibrate_field(cosine: np.ndarray | float, field: str) -> np.ndarray | float:
+    """Calibrage avec les bornes propres au champ (synopsis, themes, mood, keywords)."""
+    return calibrate(cosine, FIELD_CALIBRATION[field])
 
 
 def field_weights(prefs: StructuredPrefs) -> dict[str, float]:
@@ -106,10 +115,15 @@ def semantic_field_scores(catalog: Catalog, user: UserVectors) -> dict[str, np.n
     }
 
 
-def semantic_scores(field_scores: dict[str, np.ndarray], weights: dict[str, float]) -> np.ndarray:
-    """S_sem = sum(W_i * S_i) / sum(W_i), vectorisé sur tous les films."""
+def calibrated_field_scores(field_scores: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+    """Applique le calibrage propre à chaque champ (cosinus brut -> [0, 1])."""
+    return {f: calibrate_field(s, f) for f, s in field_scores.items()}
+
+
+def semantic_scores(field_scores_cal: dict[str, np.ndarray], weights: dict[str, float]) -> np.ndarray:
+    """S_sem = sum(W_i * cal_i(S_i)) / sum(W_i), vectorisé sur tous les films ; résultat dans [0, 1]."""
     total = sum(weights.values())
-    return sum(weights[f] * field_scores[f] for f in weights) / total
+    return sum(weights[f] * field_scores_cal[f] for f in weights) / total
 
 
 def _genre_score(movie: Movie, prefs: StructuredPrefs) -> float:
@@ -181,8 +195,8 @@ def hard_filter_mask(catalog: Catalog, prefs: StructuredPrefs) -> np.ndarray:
 
 
 def final_scores(sem: np.ndarray, struct: np.ndarray) -> np.ndarray:
-    """S_final = alpha * S_sem_cal + beta * S_str."""
-    return SEMANTIC_WEIGHT * calibrate(sem) + STRUCTURED_WEIGHT * struct
+    """S_final = alpha * S_sem + beta * S_str (les deux composantes sont déjà dans [0, 1])."""
+    return SEMANTIC_WEIGHT * sem + STRUCTURED_WEIGHT * struct
 
 
 def lexical_baseline(catalog: Catalog, normalized_user_text: str) -> np.ndarray:
@@ -195,21 +209,21 @@ def lexical_baseline(catalog: Catalog, normalized_user_text: str) -> np.ndarray:
 def category_coverage(catalog: Catalog, sem: np.ndarray, top_n: int = 3) -> dict[str, float]:
     """
     Score de couverture par catégorie (bloc thématique) : moyenne des `top_n`
-    meilleurs scores sémantiques recalés des films de la catégorie.
+    meilleurs scores sémantiques (déjà calibrés) des films de la catégorie.
     Mesure "à quel point la demande est couverte par ce bloc".
     """
-    cal = calibrate(sem)
     coverage: dict[str, float] = {}
     for cat in catalog.categories:
         idx = [i for i, m in enumerate(catalog.movies) if m.category == cat]
-        best = np.sort(cal[idx])[::-1][:top_n]
+        best = np.sort(sem[idx])[::-1][:top_n]
         coverage[cat] = float(best.mean()) if len(best) else 0.0
     return coverage
 
 
+_CAL_TEXT = ", ".join(f"{f} [{lo}, {hi}]" for f, (lo, hi) in FIELD_CALIBRATION.items())
 SCORING_FORMULA = (
-    "S_sem = Σ W_i·S_i / Σ W_i  (i ∈ {synopsis 0.40, thèmes 0.25, atmosphère 0.20×(Likert/3), mots-clés 0.15}) ; "
+    "S_sem = Σ W_i·cal_i(S_i) / Σ W_i  (i ∈ {synopsis 0.40, thèmes 0.25, atmosphère 0.20×(Likert/3), mots-clés 0.15}), "
+    f"cal_i(x) = clip((x − low_i) / (high_i − low_i), 0, 1) avec [low, high] par champ : {_CAL_TEXT} ; "
     "S_str = 0.35·genres + 0.25·thèmes cochés + 0.15·période + 0.15·rythme + 0.10·tolérance sombre ; "
-    f"S_final = {SEMANTIC_WEIGHT}·calibré(S_sem) + {STRUCTURED_WEIGHT}·S_str, "
-    f"calibré(x) = clip((x − {COSINE_LOW}) / ({COSINE_HIGH} − {COSINE_LOW}), 0, 1)"
+    f"S_final = {SEMANTIC_WEIGHT}·S_sem + {STRUCTURED_WEIGHT}·S_str"
 )

@@ -27,6 +27,22 @@ FIELD_WEIGHTS = {
     "keywords": 0.15,
 }
 
+# Bornes de calibrage (low, high) des cosinus SBERT par champ, mesurées
+# empiriquement sur 8 requêtes variées (dont une hors sujet) contre les 60 films :
+#   low  ~ médiane des cosinus (un film "quelconque" vaut 0 après calibrage)
+#   high ~ meilleur cosinus observé sur une requête bien ciblée (vaut 1)
+# Les textes courts (thèmes, atmosphère) produisent des cosinus naturellement
+# plus élevés que les synopsis : une borne unique saturerait ces champs.
+FIELD_CALIBRATION = {
+    "synopsis": (0.05, 0.55),
+    "themes": (0.20, 0.75),
+    "mood": (0.25, 0.90),
+    "keywords": (0.10, 0.65),
+}
+# Bornes pour un thème individuel (phrase très courte), utilisées pour les
+# thèmes cochés dans le questionnaire.
+THEME_CALIBRATION = (0.10, 0.60)
+
 # Pondération finale entre la partie sémantique (texte libre) et la partie
 # structurée du questionnaire (genres cochés, période, Likert).
 SEMANTIC_WEIGHT = 0.70

@@ -82,7 +82,8 @@ class Recommender:
 
         # 1. Similarités sémantiques par champ, puis agrégation pondérée.
         weights = scoring.field_weights(prefs)
-        fields = scoring.semantic_field_scores(self.catalog, user)
+        fields_raw = scoring.semantic_field_scores(self.catalog, user)
+        fields = scoring.calibrated_field_scores(fields_raw)  # cosinus -> [0, 1] par champ
         sem = scoring.semantic_scores(fields, weights)
 
         # 2. Score structuré et filtres durs.
@@ -116,7 +117,7 @@ class Recommender:
             if not allowed[idx]:
                 break
             movie = self.catalog.movies[idx]
-            field_cal = {f: float(scoring.calibrate(fields[f][idx])) for f in fields}
+            field_cal = {f: float(fields[f][idx]) for f in fields}
             detail = {k: float(v[idx]) for k, v in struct_detail.items()}
             themes = explain.matched_themes_for_movie(self.catalog, idx, user.description)
             genres = explain.matched_genres(movie, answers.genres)
@@ -136,7 +137,7 @@ class Recommender:
             recommendations.append(Recommendation(
                 rank=rank, movie=movie.to_dict(),
                 final_score=round(float(final[idx]), 4),
-                semantic_score=round(float(scoring.calibrate(sem[idx])), 4),
+                semantic_score=round(float(sem[idx]), 4),
                 structured_score=round(float(struct[idx]), 4),
                 lexical_baseline=round(float(lexical[idx]), 4),
                 field_scores=field_cal,
@@ -164,7 +165,7 @@ class Recommender:
         ranking = [
             {"movie_id": self.catalog.movies[i].movie_id, "title": self.catalog.movies[i].title,
              "category": self.catalog.movies[i].category, "final_score": round(float(final[i]), 4),
-             "semantic_score": round(float(scoring.calibrate(sem[i])), 4),
+             "semantic_score": round(float(sem[i]), 4),
              "lexical_baseline": round(float(lexical[i]), 4)}
             for i in order if allowed[i]
         ]
