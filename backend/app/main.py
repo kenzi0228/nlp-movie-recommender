@@ -17,7 +17,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.config import CATEGORIES
+from app.config import OPTION_THEMES
 from app.nlp.embeddings import EmbeddingModel
 from app.schemas import QuestionnaireAnswers, RecommendationResponse
 from app.services.catalog import build_catalog
@@ -76,14 +76,10 @@ def list_movies() -> list[dict]:
 def questionnaire_options() -> dict:
     """Valeurs proposées dans le questionnaire, dérivées du catalogue."""
     catalog = get_recommender().catalog
-    genres = sorted({g for m in catalog.movies for g in m.genres} | set(CATEGORIES))
-    theme_counts: dict[str, int] = {}
-    for m in catalog.movies:
-        for t in m.themes:
-            theme_counts[t] = theme_counts.get(t, 0) + 1
-    # Thèmes proposés en cases à cocher : les plus fréquents du catalogue.
-    themes = [t for t, _ in sorted(theme_counts.items(), key=lambda kv: (-kv[1], kv[0]))[:24]]
-    return {"genres": genres, "themes": sorted(themes), "categories": CATEGORIES}
+    # Thèmes proposés en cases à cocher : les plus fréquents du catalogue
+    # (les mots-clés techniques TMDB sont déjà retirés par prepare_dataset.py).
+    themes = [t for t, _ in catalog.theme_counts.most_common(OPTION_THEMES)]
+    return {"genres": catalog.genres, "themes": sorted(themes), "categories": catalog.categories}
 
 
 @app.post("/recommend", response_model=RecommendationResponse)

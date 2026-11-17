@@ -1,14 +1,21 @@
 """
 Chargement du jeu de données de référence et pré-calcul des embeddings.
 
-Le catalogue est chargé une seule fois au démarrage de l'API. Pour chaque
-film, on encode séparément quatre "vues" textuelles (synopsis, thèmes,
-humeur, mots-clés) afin de pouvoir pondérer leur contribution au score
-et d'expliquer quelle facette du film a été reconnue dans la demande.
+Le catalogue (≈14 000 films TMDB préparés par `data/prepare_dataset.py`) est
+chargé une seule fois au démarrage de l'API. Pour chaque film, on encode
+séparément quatre "vues" textuelles (synopsis, thèmes, atmosphère, mots-clés)
+afin de pondérer leur contribution au score et d'expliquer quelle facette du
+film a été reconnue dans la demande.
+
+Les thèmes (mots-clés TMDB) forment un vocabulaire partagé : chaque thème
+unique n'est encodé qu'une fois, et chaque film référence ses thèmes par
+indice. Cela divise par ~5 le nombre d'encodages et permet des explications
+du type « votre demande évoque le thème "dystopia" du film X ».
 """
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -34,6 +41,8 @@ class Movie:
     themes: list[str]
     moods: list[str]
     keywords: list[str]
+    vote_count: int = 0
+    vote_average: float = 0.0
 
     def to_dict(self) -> dict:
         return {
@@ -47,6 +56,8 @@ class Movie:
             "themes": self.themes,
             "moods": self.moods,
             "keywords": self.keywords,
+            "vote_count": self.vote_count,
+            "vote_average": self.vote_average,
         }
 
 
@@ -55,26 +66,29 @@ class Catalog:
     """Catalogue de films + matrices d'embeddings alignées sur `movies`."""
 
     movies: list[Movie]
-    embeddings: dict[str, np.ndarray]  # champ -> (n_movies, dim)
-    theme_embeddings: np.ndarray  # (n_theme_phrases, dim), thèmes individuels
-    theme_index: list[tuple[int, str]]  # (index film, thème) aligné sur theme_embeddings
+    embeddings: dict[str, np.ndarray]      # champ -> (n_movies, dim)
+    theme_vocab: list[str]                 # thèmes uniques
+    theme_embeddings: np.ndarray           # (n_themes_uniques, dim)
+    movie_theme_ids: list[list[int]]       # film -> indices dans theme_vocab
     tfidf: TfidfVectorizer
-    tfidf_matrix: object  # matrice creuse (n_movies, vocab)
-    categories: list[str] = field(default_factory=list)
+    tfidf_matrix: object                   # matrice creuse (n_movies, vocab)
+    categories: list[str] = field(default_factory=list)   # triées par fréquence
+    genres: list[str] = field(default_factory=list)       # tous les genres, triés
+    theme_counts: Counter = field(default_factory=Counter)
 
     def __len__(self) -> int:
         return len(self.movies)
 
 
 def load_movies(path=MOVIES_CSV) -> list[Movie]:
-    df = pd.read_csv(path, encoding="utf-8")
+    df = pd.read_csv(path, encoding="utf-8", keep_default_na=False)
     movies: list[Movie] = []
     for row in df.itertuples(index=False):
         movies.append(
             Movie(
                 movie_id=str(row.MovieID),
                 title=clean_text(row.Title),
-                year=int(row.Year),
+                year=int(row.Year or 0),
                 category=clean_text(row.Category),
                 genres=split_list_field(row.Genre),
                 era=clean_text(row.Era),
@@ -82,6 +96,8 @@ def load_movies(path=MOVIES_CSV) -> list[Movie]:
                 themes=split_list_field(row.Themes),
                 moods=split_list_field(row.Mood),
                 keywords=split_list_field(row.Keywords),
+                vote_count=int(getattr(row, "VoteCount", 0) or 0),
+                vote_average=float(getattr(row, "VoteAverage", 0) or 0.0),
             )
         )
     logger.info("%d films chargés depuis %s", len(movies), path)
@@ -95,7 +111,9 @@ def _field_texts(movies: list[Movie]) -> dict[str, list[str]]:
         "synopsis": [m.synopsis for m in movies],
         # Listes -> phrase en langage naturel pour rester dans le domaine
         # d'entraînement du modèle (phrases plutôt que listes de tokens).
-        "themes": [f"Un film sur {', '.join(m.themes)}." for m in movies],
+        # Les thèmes TMDB sont en anglais, la phrase porteuse aussi.
+        "themes": [f"A film about {', '.join(m.themes)}." if m.themes else f"A {', '.join(m.genres)} film."
+                   for m in movies],
         "mood": [f"Une atmosphère {', '.join(m.moods)}." for m in movies],
         "keywords": [", ".join(m.keywords) for m in movies],
     }
@@ -110,15 +128,12 @@ def build_catalog(embedder: EmbeddingModel) -> Catalog:
         for name, values in texts.items()
     }
 
-    # Thèmes individuels (une phrase par thème) pour les explications :
-    # on pourra dire "votre demande évoque le thème 'solitude' du film X".
-    theme_index: list[tuple[int, str]] = []
-    theme_phrases: list[str] = []
-    for i, movie in enumerate(movies):
-        for theme in movie.themes:
-            theme_index.append((i, theme))
-            theme_phrases.append(theme)
-    theme_embeddings = embedder.encode_cached(theme_phrases, cache_key="movie_themes")
+    # Vocabulaire de thèmes uniques + index film -> thèmes.
+    theme_counts: Counter = Counter(t for m in movies for t in m.themes)
+    theme_vocab = sorted(theme_counts)
+    theme_pos = {t: i for i, t in enumerate(theme_vocab)}
+    movie_theme_ids = [[theme_pos[t] for t in m.themes] for m in movies]
+    theme_embeddings = embedder.encode_cached(theme_vocab, cache_key="theme_vocab")
 
     # Baseline lexicale TF-IDF : sert uniquement à montrer la différence
     # entre matching de mots-clés et similarité sémantique.
@@ -127,16 +142,23 @@ def build_catalog(embedder: EmbeddingModel) -> Catalog:
                                         " ".join(m.moods), " ".join(m.keywords)]))
         for m in movies
     ]
-    tfidf = TfidfVectorizer(ngram_range=(1, 2), min_df=1)
+    tfidf = TfidfVectorizer(ngram_range=(1, 2), min_df=2, max_features=200_000)
     tfidf_matrix = tfidf.fit_transform(lexical_docs)
 
-    categories = sorted({m.category for m in movies})
+    category_counts = Counter(m.category for m in movies)
+    categories = [c for c, _ in category_counts.most_common()]
+    genres = sorted({g for m in movies for g in m.genres})
+    logger.info("Catalogue : %d films, %d catégories, %d thèmes uniques",
+                len(movies), len(categories), len(theme_vocab))
     return Catalog(
         movies=movies,
         embeddings=embeddings,
+        theme_vocab=theme_vocab,
         theme_embeddings=theme_embeddings,
-        theme_index=theme_index,
+        movie_theme_ids=movie_theme_ids,
         tfidf=tfidf,
         tfidf_matrix=tfidf_matrix,
         categories=categories,
+        genres=genres,
+        theme_counts=theme_counts,
     )

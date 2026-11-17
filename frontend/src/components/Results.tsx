@@ -92,9 +92,9 @@ export default function Results({ result, answers, onReset }: Props) {
       <div className="grid-2">
         <div className="card">
           <h2>Affinité par catégorie</h2>
-          <p className="hint">Couverture sémantique de votre demande par bloc thématique (moyenne des 3 meilleurs films de chaque catégorie).</p>
+          <p className="hint">Couverture sémantique de votre demande par bloc thématique (moyenne des 3 meilleurs films de chaque catégorie, 10 catégories les plus fortes).</p>
           <ResponsiveContainer width="100%" height={320}>
-            <RadarChart data={radarData} outerRadius="70%">
+            <RadarChart data={radarData.slice(0, 10)} outerRadius="70%">
               <PolarGrid stroke="#2d3242" />
               <PolarAngleAxis dataKey="category" tick={{ fill: "#9aa3b5", fontSize: 11 }} />
               <PolarRadiusAxis angle={90} domain={[0, 100]} tick={{ fill: "#9aa3b5", fontSize: 10 }} />
@@ -130,7 +130,7 @@ export default function Results({ result, answers, onReset }: Props) {
         <h2>Comment le score est calculé</h2>
         <p className="formula">{result.scoring_formula}</p>
         <details>
-          <summary>Classement complet ({result.ranking.length} films)</summary>
+          <summary>Classement détaillé (top {result.ranking.length})</summary>
           <table className="ranking">
             <thead>
               <tr><th>#</th><th>Film</th><th>Catégorie</th><th>Final</th><th>Sémantique</th><th>Lexical</th></tr>
