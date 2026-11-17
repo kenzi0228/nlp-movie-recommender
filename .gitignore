@@ -7,3 +7,6 @@ node_modules/
 dist/
 .DS_Store
 *.log
+backend/data/cache/
+.pytest_cache/
+*.tsbuildinfo
