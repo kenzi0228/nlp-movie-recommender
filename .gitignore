@@ -11,3 +11,4 @@ backend/data/cache/
 .pytest_cache/
 *.tsbuildinfo
 backend/data/raw/
+notebooks/.ipynb_checkpoints/
