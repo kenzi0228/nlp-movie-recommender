@@ -220,7 +220,29 @@ période, atmosphère, avertissement si le film dépasse la tolérance déclaré
   tableau des contributions.
 - Classement complet dépliable et formule de scoring affichée.
 
-## 7. Limites et pistes
+## 7. Bonus A : explications personnalisées par un LLM (facultatif)
+
+Le moteur fonctionne intégralement sans IA générative ; ce bonus ajoute une
+reformulation en langage naturel, conforme au sujet :
+
+- **Entrées du LLM** : la demande libre, le profil déduit, les scores de
+  correspondance, les 3 recommandations avec leurs similarités par champ, les thèmes
+  reconnus, les genres cochés présents et les critères contributifs, ainsi que
+  l'explication par règles existante (`nlp/llm_explain.py`).
+- **Contraintes du prompt** : n'utiliser que ces informations, ne rien inventer sur
+  les films, ne pas modifier le classement, répondre en JSON
+  (`profile_summary` + une explication par `movie_id`). Température 0,2.
+- **Robustesse** : si la sortie n'est pas du JSON valide, le texte brut sert de
+  synthèse et les explications par règles restent affichées ; si le fournisseur est
+  absent ou en panne, l'API répond 503/502 et l'interface le signale sans bloquer.
+- **Fournisseurs** (`services/llm.py`, variable `LLM_PROVIDER`) : Ollama en local
+  (recommandé par le sujet), Gemini en offre gratuite, ou tout endpoint compatible
+  OpenAI (LM Studio, vLLM). Aucune dépendance supplémentaire.
+- **Interface** : bouton « Reformuler avec l'IA » sur la page de résultats, actif
+  seulement si `/health` indique un LLM disponible ; les textes générés s'affichent
+  à côté des explications par règles, jamais à leur place.
+
+## 8. Limites et pistes
 
 - `Mood` et `Era` sont déduits par règles (genres, mots-clés) et non annotés : un
   drame peut être léger, un film « futur » peut se passer de nos jours. Piste :
@@ -231,5 +253,5 @@ période, atmosphère, avertissement si le film dépasse la tolérance déclaré
   minutes sur CPU au premier démarrage, puis est servi depuis le cache disque.
 - Les bornes de calibrage par champ sont empiriques ; à réestimer si le modèle ou
   le format des textes change.
-- Bonus possibles : explication reformulée par un LLM local (Ollama) à partir des
-  mêmes critères, chatbot de clarification, comparaison Word2Vec dans le notebook.
+- Bonus possibles : chatbot de clarification (bonus B), RAG sur les synopsis
+  (bonus C), comparaison Word2Vec dans le notebook.

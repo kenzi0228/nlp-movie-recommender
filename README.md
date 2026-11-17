@@ -60,6 +60,22 @@ python data/prepare_dataset.py     # filtre, nettoie, dérive les champs -> movi
 - Documentation interactive : http://localhost:8000/docs
 - Tests : `pytest` depuis `backend/`
 
+### Bonus A : explications par un LLM (facultatif)
+
+Le moteur fonctionne sans. Pour activer la reformulation des explications,
+choisir un fournisseur dans `backend/.env` :
+
+```bash
+# Ollama (local, recommandé) : installer Ollama puis
+ollama pull llama3.2
+```
+
+puis `LLM_PROVIDER=ollama` (modèle `llama3.2` par défaut). Alternatives :
+`LLM_PROVIDER=gemini` avec `GEMINI_API_KEY` (offre gratuite Google AI Studio), ou
+`LLM_PROVIDER=openai` avec `LLM_URL` vers un serveur compatible (LM Studio, vLLM).
+`GET /health` indique si le LLM est disponible ; `POST /explain-llm` reformule les
+résultats du moteur, qui restent la source de vérité.
+
 ### Notebook de reproductibilité
 
 Rejoue toutes les transformations de données avec leurs effectifs et graphiques,
@@ -93,7 +109,7 @@ curl -X POST http://localhost:8000/recommend -H "Content-Type: application/json"
 ```
 backend/
   app/
-    main.py              # API FastAPI (/health, /movies, /options, /recommend)
+    main.py              # API FastAPI (/health, /movies, /options, /recommend, /explain-llm)
     config.py            # poids, seuils, modèle
     schemas.py           # schémas Pydantic (questionnaire, réponses)
     nlp/
@@ -101,9 +117,11 @@ backend/
       embeddings.py      # SBERT + cache disque + cosinus
       scoring.py         # formules de scoring sémantique / structuré / final
       explain.py         # explications par gabarits
+      llm_explain.py     # bonus A : prompt et parsing des explications LLM
     services/
       catalog.py         # chargement CSV, embeddings par champ, TF-IDF
       recommender.py     # orchestration du pipeline
+      llm.py             # bonus A : client Ollama / Gemini / OpenAI-compatible
   data/
     download_kaggle.py   # télécharge les fichiers bruts TMDB (Kaggle)
     prepare_dataset.py   # filtre et dérive les champs -> movies.csv
@@ -128,6 +146,7 @@ docs/
 | 4. Scoring défini et justifié | `backend/app/nlp/scoring.py`, `docs/methodologie.md` §4 |
 | 5. Top 3 expliqué | `backend/app/nlp/explain.py`, `services/recommender.py` |
 | 6. Visualisation | `frontend/src/components/Results.tsx` |
+| Bonus A. Explications LLM | `backend/app/services/llm.py`, `nlp/llm_explain.py`, `docs/methodologie.md` §7 |
 
 ## Équipe
 
