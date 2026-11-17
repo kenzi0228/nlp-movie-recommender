@@ -102,4 +102,7 @@ docs/
 
 ## Équipe
 
-Groupe ECE ING5 (jusqu'à 6 membres). Ajouter les membres comme collaborateurs du repo.
+Kenzi Mohamed LALI
+Israa HAMLILI
+Yassine SOUEID
+Latifa KHLIF
