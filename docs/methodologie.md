@@ -96,24 +96,40 @@ Pour chaque film, quatre similarités cosinus :
 - `S_mood     = cos(feeling, « Une atmosphère … »)`
 - `S_keywords = cos(description, mots-clés)`
 
-agrégées par la formule du sujet :
+chacune calibrée (§4.2) puis agrégées par la formule du sujet :
 
 ```
-S_sem = Σ W_i · S_i / Σ W_i
+S_sem = Σ W_i · cal_i(S_i) / Σ W_i
 W = { synopsis 0,40 ; thèmes 0,25 ; atmosphère 0,20 × (Likert_atmosphère / 3) ; mots-clés 0,15 }
 ```
 
 Le synopsis domine car il porte l'essentiel du sens ; le poids de l'atmosphère est
 modulé par l'importance déclarée (de 0,07 à 0,33).
 
-### 4.2 Calibrage
+### 4.2 Calibrage par champ
 
-Les cosinus SBERT occupent typiquement [0,10 ; 0,60] (0,10 = sans rapport, 0,60 =
-quasi paraphrase). Pour les rendre comparables au score structuré on applique :
+Un cosinus SBERT brut n'a pas la même échelle selon la longueur et la forme du texte
+comparé : une phrase courte comme « Une atmosphère sombre, tendue » obtient des
+cosinus bien plus élevés qu'un synopsis de trois phrases. Nous avons mesuré, pour
+8 requêtes variées (dont une hors sujet, « recette de crêpes ») contre les 60 films,
+la médiane et le maximum des cosinus de chaque champ :
+
+| Champ | médiane | p95 | max | bornes retenues [low, high] |
+|---|---|---|---|---|
+| synopsis | 0,19 | 0,41 | 0,56 | [0,05 ; 0,55] |
+| thèmes | 0,48 | 0,63 | 0,77 | [0,20 ; 0,75] |
+| atmosphère | 0,44 | 0,75 | 0,95 | [0,25 ; 0,90] |
+| mots-clés | 0,26 | 0,50 | 0,68 | [0,10 ; 0,65] |
+
+Chaque champ est recalé linéairement vers [0, 1] avec ses propres bornes :
 
 ```
-calibré(x) = clip((x − 0,10) / 0,50, 0, 1)
+cal_i(x) = clip((x − low_i) / (high_i − low_i), 0, 1)
 ```
+
+Ainsi un film « quelconque » vaut ~0 sur chaque champ et le meilleur film observé
+vaut ~1, sans qu'un champ à cosinus naturellement élevés ne sature à 100 %. Les
+thèmes cochés individuellement (phrases d'un ou deux mots) utilisent [0,10 ; 0,60].
 
 ### 4.3 Score structuré
 
@@ -131,7 +147,7 @@ S_str = 0,35·genres + 0,25·thèmes cochés + 0,15·période + 0,15·rythme + 0
 ### 4.4 Score final et filtres
 
 ```
-S_final = 0,70 · calibré(S_sem) + 0,30 · S_str
+S_final = 0,70 · S_sem + 0,30 · S_str
 ```
 
 Les genres « à éviter » et le refus de l'animation sont des **filtres durs** : le film
@@ -140,7 +156,7 @@ préférence).
 
 ### 4.5 Score de couverture par catégorie
 
-Pour chaque bloc thématique, moyenne des 3 meilleurs `calibré(S_sem)` de ses films.
+Pour chaque bloc thématique, moyenne des 3 meilleurs `S_sem` de ses films.
 C'est l'équivalent du « score de couverture des compétences » du sujet : il mesure à
 quel point la demande est couverte par chaque catégorie, et alimente le diagramme
 radar.
@@ -170,7 +186,7 @@ période, atmosphère, avertissement si le film dépasse la tolérance déclaré
 - Catalogue de 60 films : suffisant pour la démonstration, mais les scores de
   couverture dépendent de l'équilibre des catégories. Piste : enrichir depuis TMDB
   (Kaggle) en gardant les champs Thèmes/Humeur rédigés à la main.
-- Les bornes de calibrage (0,10 / 0,60) sont empiriques ; à réestimer si le modèle
-  change.
+- Les bornes de calibrage par champ sont empiriques ; à réestimer si le modèle ou
+  le format des textes change.
 - Bonus possibles : explication reformulée par un LLM local (Ollama) à partir des
   mêmes critères, chatbot de clarification, comparaison Word2Vec dans le notebook.
