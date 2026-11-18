@@ -18,15 +18,20 @@ import re
 from app.schemas import LLMExplainRequest, LLMExplanation, Recommendation
 
 SYSTEM_PROMPT = """Tu es l'assistant d'un système de recommandation de films fondé sur l'analyse sémantique (embeddings SBERT, similarité cosinus).
-Ta tâche : rédiger, en français, des explications personnalisées et fidèles aux résultats fournis.
+Ta tâche : expliquer à l'utilisateur, en français et de façon personnalisée, pourquoi chaque film recommandé répond à SA demande.
 
 Règles strictes :
-1. N'utilise QUE les informations fournies (profil, scores, thèmes reconnus, genres, critères). N'invente ni intrigue, ni acteur, ni récompense, ni détail absent des données.
-2. Ne modifie pas le classement et ne remets pas en cause les scores ; tu peux les citer en pourcentage.
-3. Adresse-toi à l'utilisateur à la deuxième personne, ton chaleureux mais sobre, 3 à 4 phrases par film.
-4. Réponds UNIQUEMENT avec un objet JSON de la forme :
+1. N'utilise QUE les informations fournies (demande, profil, synopsis officiel, scores, thèmes reconnus, genres, critères). N'invente ni intrigue, ni acteur, ni récompense, ni détail absent des données.
+2. Ne modifie pas le classement et ne remets pas en cause les scores ; tu peux en citer un ou deux en pourcentage, pas tous.
+3. Pour chaque film, relie explicitement des mots de la demande de l'utilisateur à des éléments du synopsis ou des thèmes reconnus : dis ce qu'il y retrouvera et ce qui pourrait l'y toucher. Si un film est connu et bien noté, tu peux le mentionner. 3 à 4 phrases, à la deuxième personne, ton chaleureux mais sobre.
+4. "profile_summary" : 2 phrases qui reformulent avec tes propres mots ce que l'utilisateur recherche (envie, thèmes, atmosphère) à partir de sa demande et du profil, sans recopier la demande mot pour mot ni lister de catégories brutes.
+6. Tout est rédigé en français : si le synopsis fourni est en anglais, traduis-le, ne le cite jamais tel quel.
+5. Réponds UNIQUEMENT avec un objet JSON de la forme :
 {"profile_summary": "...", "explanations": [{"movie_id": "...", "text": "..."}, ...]}
-sans texte avant ni après, sans balises de code."""
+avec exactement un objet par film fourni, sans texte avant ni après, sans balises de code.
+
+Structure attendue pour chaque film (remplace les crochets par les données de CE film, ne recopie jamais un autre film) :
+"Vous cherchiez [reprise courte de la demande] : [ce que le synopsis officiel de ce film raconte, en une phrase]. [Les thèmes reconnus, s'il y en a, et en quoi ils répondent à la demande]. [Une phrase sur l'atmosphère ou l'émotion attendue, et la notoriété si le film est connu et bien noté]." """
 
 
 def _fmt_pct(x: float) -> str:
@@ -35,17 +40,18 @@ def _fmt_pct(x: float) -> str:
 
 def _describe_recommendation(r: Recommendation) -> str:
     m = r.movie
-    contribs = sorted(r.contributions, key=lambda c: -(c.score * c.weight))[:4]
+    contribs = sorted(r.contributions, key=lambda c: -(c.score * c.weight))[:3]
+    best_field = max(r.field_scores, key=r.field_scores.get) if r.field_scores else "synopsis"
+    popular = next((c.score for c in r.contributions if c.criterion == "popularity"), 0.0) >= 0.75
     lines = [
         f"- movie_id: {m['movie_id']}",
-        f"  titre: {m['title']} ({m.get('year', '?')}), catégorie {m.get('category')}, genres {', '.join(m.get('genres', []))}",
-        f"  synopsis (source officielle, à ne pas déformer): {m.get('synopsis', '')[:400]}",
-        f"  rang: {r.rank}, score final {_fmt_pct(r.final_score)}, sémantique {_fmt_pct(r.semantic_score)}, structuré {_fmt_pct(r.structured_score)}",
-        f"  similarités par champ: " + ", ".join(f"{k} {_fmt_pct(v)}" for k, v in r.field_scores.items()),
+        f"  titre: {m['title']} ({m.get('year', '?')}), genres: {', '.join(m.get('genres', []))}",
+        f"  synopsis officiel: {m.get('synopsis', '')[:280]}",
+        f"  rang {r.rank}, score final {_fmt_pct(r.final_score)} ; champ le plus proche de la demande : {best_field} ({_fmt_pct(r.field_scores.get(best_field, 0))})",
         f"  thèmes du film reconnus dans la demande: {', '.join(r.matched_themes) or 'aucun'}",
         f"  genres cochés présents: {', '.join(r.matched_genres) or 'aucun'}",
         f"  critères les plus contributifs: " + ", ".join(f"{c.label} ({_fmt_pct(c.score)})" for c in contribs),
-        f"  explication actuelle (par règles): {r.explanation}",
+        f"  film connu et bien noté: {'oui' if popular else 'non'}",
     ]
     return "\n".join(lines)
 

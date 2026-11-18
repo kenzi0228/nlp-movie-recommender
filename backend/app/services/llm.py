@@ -103,7 +103,8 @@ class LLMClient:
                 if s.provider == "ollama":
                     r = client.post(f"{s.url}/api/chat", json={
                         "model": s.model, "stream": False,
-                        "options": {"temperature": s.temperature},
+                        "format": "json",  # Ollama contraint la sortie à du JSON valide
+                        "options": {"temperature": s.temperature, "num_predict": 700},
                         "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
                     })
                     r.raise_for_status()
