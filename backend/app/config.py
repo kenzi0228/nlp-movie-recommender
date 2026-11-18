@@ -70,6 +70,15 @@ TOP_K = 3
 # Nombre de thèmes proposés en cases à cocher (les plus fréquents du catalogue).
 OPTION_THEMES = 30
 
+# Mots-clés TMDB fréquents mais inappropriés comme "thèmes qui vous attirent"
+# dans un questionnaire (contenu sexuel explicite). Ils restent dans le
+# catalogue pour la comparaison sémantique, mais ne sont pas proposés.
+OPTION_THEMES_EXCLUDED = {
+    "sex", "nudity", "female nudity", "male nudity", "rape", "prostitute",
+    "prostitution", "sexuality", "sex scene", "erotica", "erotic", "sexual abuse",
+    "pornography", "softcore", "incest", "pedophilia", "child abuse",
+}
+
 # Taille du classement complet renvoyé par l'API (le catalogue en compte ~14 000).
 RANKING_SIZE = 50
 

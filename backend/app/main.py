@@ -17,7 +17,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.config import OPTION_THEMES
+from app.config import OPTION_THEMES, OPTION_THEMES_EXCLUDED
 from app.nlp import llm_explain
 from app.nlp.embeddings import EmbeddingModel
 from app.schemas import LLMExplainRequest, LLMExplainResponse, QuestionnaireAnswers, RecommendationResponse
@@ -89,8 +89,12 @@ def questionnaire_options() -> dict:
     """Valeurs proposées dans le questionnaire, dérivées du catalogue."""
     catalog = get_recommender().catalog
     # Thèmes proposés en cases à cocher : les plus fréquents du catalogue
-    # (les mots-clés techniques TMDB sont déjà retirés par prepare_dataset.py).
-    themes = [t for t, _ in catalog.theme_counts.most_common(OPTION_THEMES)]
+    # (les mots-clés techniques TMDB sont déjà retirés par prepare_dataset.py),
+    # hors contenu sexuel explicite (OPTION_THEMES_EXCLUDED).
+    themes = [
+        t for t, _ in catalog.theme_counts.most_common(OPTION_THEMES + len(OPTION_THEMES_EXCLUDED))
+        if t not in OPTION_THEMES_EXCLUDED
+    ][:OPTION_THEMES]
     return {"genres": catalog.genres, "themes": sorted(themes), "categories": catalog.categories}
 
 

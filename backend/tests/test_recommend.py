@@ -23,8 +23,11 @@ def test_health(client):
 def test_options(client):
     data = client.get("/options").json()
     assert "Science-fiction" in data["genres"]
-    assert len(data["themes"]) >= 20
+    assert len(data["themes"]) == 30
     assert data["categories"][0] in {"Drame", "Comédie"}
+    # Les mots-clés à caractère sexuel ne sont pas proposés comme thèmes.
+    assert not {"sex", "nudity", "female nudity", "rape", "prostitute"} & set(data["themes"])
+    assert "friendship" in data["themes"] and "magic" in data["themes"]
 
 
 def test_recommend_sci_fi_ai(client):
