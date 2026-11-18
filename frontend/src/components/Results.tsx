@@ -124,7 +124,7 @@ export default function Results({ result, answers, onReset }: Props) {
             {health === null
               ? "État du LLM inconnu."
               : llmAvailable
-                ? `LLM : ${health.llm.provider} / ${health.llm.model}. Le LLM reformule les résultats du moteur, il ne les modifie pas.`
+                ? `LLM : ${health.llm.provider} / ${health.llm.model}. Il reformule les résultats du moteur sans les modifier ; en local sur CPU, comptez 1 à 2 minutes.`
                 : "Aucun LLM configuré (LLM_PROVIDER dans backend/.env). Le moteur fonctionne sans."}
           </span>
         </div>
