@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
+import ChatAssistant from "./components/ChatAssistant";
 import Questionnaire from "./components/Questionnaire";
 import Results from "./components/Results";
 import { DEFAULT_ANSWERS, type Options, type QuestionnaireAnswers, type RecommendationResponse } from "./types";
 
 export default function App() {
+  const [mode, setMode] = useState<"questionnaire" | "chat">("questionnaire");
   const [options, setOptions] = useState<Options | null>(null);
   const [answers, setAnswers] = useState<QuestionnaireAnswers>(DEFAULT_ANSWERS);
   const [result, setResult] = useState<RecommendationResponse | null>(null);
@@ -43,17 +45,27 @@ export default function App() {
         <p>Décrivez le film dont vous avez envie : l'analyse sémantique fait le reste.</p>
       </header>
 
-      {error && <p className="error">{error}</p>}
+      {/* Les deux parcours conservent leurs réponses pendant un changement de mode. */}
+      <nav className="radio-row mode-switch" aria-label="Mode de recommandation">
+        <button className={mode === "questionnaire" ? "on" : ""} aria-pressed={mode === "questionnaire"}
+          onClick={() => setMode("questionnaire")}>Questionnaire</button>
+        <button className={mode === "chat" ? "on" : ""} aria-pressed={mode === "chat"}
+          onClick={() => setMode("chat")}>Mode conversation</button>
+      </nav>
+      <div hidden={mode !== "chat"}><ChatAssistant /></div>
+      <div hidden={mode !== "questionnaire"}>
+        {error && <p className="error">{error}</p>}
 
-      {result ? (
-        <Results result={result} answers={answers} onReset={reset} />
-      ) : options ? (
-        <Questionnaire options={options} answers={answers} onChange={setAnswers} onSubmit={submit} loading={loading} />
-      ) : (
-        <p>
-          <span className="spinner" /> Chargement du questionnaire…
-        </p>
-      )}
+        {result ? (
+          <Results result={result} answers={answers} onReset={reset} />
+        ) : options ? (
+          <Questionnaire options={options} answers={answers} onChange={setAnswers} onSubmit={submit} loading={loading} />
+        ) : (
+          <p>
+            <span className="spinner" /> Chargement du questionnaire…
+          </p>
+        )}
+      </div>
     </div>
   );
 }
