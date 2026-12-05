@@ -110,3 +110,27 @@ class LLMExplainResponse(BaseModel):
     model: str | None
     profile_summary: str
     explanations: list[LLMExplanation]
+
+
+# --- Bonus B : la description peut manquer tant que le dialogue est en cours.
+class ChatProfile(QuestionnaireAnswers):
+    description: str = Field(default="", max_length=4000)
+
+
+class ChatMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=2000)
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=2000, pattern=r"\S")
+    history: list[ChatMessage] = Field(default_factory=list, max_length=12)
+    answers: ChatProfile = Field(default_factory=ChatProfile)
+
+
+class ChatResponse(BaseModel):
+    reply: str
+    answers: ChatProfile
+    ready: bool
+    mode: Literal["llm", "rules"]
+    recommendations: RecommendationResponse | None = None
