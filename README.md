@@ -76,6 +76,14 @@ puis `LLM_PROVIDER=ollama` (modèle `llama3.2` par défaut). Alternatives :
 `GET /health` indique si le LLM est disponible ; `POST /explain-llm` reformule les
 résultats du moteur, qui restent la source de vérité.
 
+### Bonus B : assistant conversationnel
+
+Dans « Mode conversation », décrivez votre envie, précisez un critère ou écrivez
+« Propose-moi des films ». Le chat utilise le même classement que le questionnaire.
+Avec la configuration Ollama ci-dessus, le modèle local aide à clarifier le profil.
+Avec `LLM_PROVIDER=none`, le dialogue fonctionne par questions prédéfinies.
+L’endpoint `POST /chat` reçoit le message, le profil et l’historique récent.
+
 ### Notebook de reproductibilité
 
 Rejoue toutes les transformations de données avec leurs effectifs et graphiques,
@@ -146,6 +154,7 @@ docs/
 | 4. Scoring défini et justifié | `backend/app/nlp/scoring.py`, `docs/methodologie.md` §4 |
 | 5. Top 3 expliqué | `backend/app/nlp/explain.py`, `services/recommender.py` |
 | 6. Visualisation | `frontend/src/components/Results.tsx` |
+| Bonus B. Conversation et affinage du profil | `backend/app/services/chat.py`, `frontend/src/components/ChatAssistant.tsx` |
 | Bonus A. Explications LLM | `backend/app/services/llm.py`, `nlp/llm_explain.py`, `docs/methodologie.md` §7 |
 
 ## Équipe

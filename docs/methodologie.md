@@ -242,7 +242,38 @@ reformulation en langage naturel, conforme au sujet :
   seulement si `/health` indique un LLM disponible ; les textes générés s'affichent
   à côté des explications par règles, jamais à leur place.
 
-## 8. Limites et pistes
+## 8. Bonus B : assistant conversationnel
+
+Le chat recueille les mêmes préférences que le questionnaire. À chaque tour,
+le navigateur envoie le dernier message, le profil courant et jusqu’à douze
+messages précédents à `POST /chat`. L’API ne stocke aucune session. Le prompt
+transmet au modèle les six derniers messages, les choix du catalogue et le
+profil. Il demande une réponse en français, une seule clarification à la fois
+et un objet JSON avec `reply`, `updates` et `ready`.
+
+**Validation.** Le serveur vérifie la structure de cet objet, puis applique
+chaque modification valide séparément. Il contrôle les champs du questionnaire,
+les valeurs autorisées pour l’atmosphère et la période, les booléens et les
+échelles de 1 à 5. Les genres et les thèmes sont comparés aux options du
+questionnaire. Une valeur inconnue conserve le choix précédent. Une liste
+vide explicite permet d’effacer une préférence. Les exclusions de genres
+nécessitent un indice dans le dialogue (« sans horreur », par exemple). Pour
+éviter qu’un exemple du prompt se retrouve dans le profil, le texte libre
+envoyé à SBERT conserve les mots de l’utilisateur.
+
+**Sans modèle.** Si le fournisseur est désactivé, inaccessible ou renvoie un
+objet inutilisable, des règles reprennent le profil disponible. Elles demandent
+l’envie libre, l’atmosphère, le cadre temporel et les genres à éviter. Les
+synonymes courants et « peu importe » permettent de poursuivre le dialogue.
+Une formulation inconnue peut nécessiter un nouvel échange.
+
+**Recommandation.** Quand le profil est prêt ou que l’utilisateur demande
+des films, le backend valide le questionnaire complet et appelle
+`Recommender.recommend()`. Le composant `Results` affiche ses titres, ses
+scores et ses explications. Le dialogue reste disponible pour modifier un
+critère et recalculer la sélection.
+
+## 9. Limites et pistes
 
 - `Mood` et `Era` sont déduits par règles (genres, mots-clés) et non annotés : un
   drame peut être léger, un film « futur » peut se passer de nos jours. Piste :
@@ -253,5 +284,5 @@ reformulation en langage naturel, conforme au sujet :
   minutes sur CPU au premier démarrage, puis est servi depuis le cache disque.
 - Les bornes de calibrage par champ sont empiriques ; à réestimer si le modèle ou
   le format des textes change.
-- Bonus possibles : chatbot de clarification (bonus B), RAG sur les synopsis
+- Bonus possibles : RAG sur les synopsis
   (bonus C), comparaison Word2Vec dans le notebook.
