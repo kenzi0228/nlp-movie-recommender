@@ -106,3 +106,20 @@ export const DEFAULT_ANSWERS: QuestionnaireAnswers = {
   likes_twists: null,
   open_to_animation: true,
 };
+
+// Le serveur autorise null pour les deux textes facultatifs du profil.
+export type ChatProfile = Omit<QuestionnaireAnswers, "favorite_memory" | "desired_feeling"> & {
+  favorite_memory: string | null;
+  desired_feeling: string | null;
+};
+export interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+export interface ChatResponse {
+  reply: string;
+  ready: boolean;
+  mode: "llm" | "rules";
+  answers: ChatProfile;
+  recommendations: RecommendationResponse | null;
+}
