@@ -20,6 +20,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import OPTION_THEMES, OPTION_THEMES_EXCLUDED
 from app.nlp import llm_explain
 from app.nlp.embeddings import EmbeddingModel
+from app.routers.chat import router as chat_router
 from app.schemas import LLMExplainRequest, LLMExplainResponse, QuestionnaireAnswers, RecommendationResponse
 from app.services.catalog import build_catalog
 from app.services.llm import LLMClient, LLMError
@@ -126,3 +127,5 @@ def explain_with_llm(req: LLMExplainRequest) -> LLMExplainResponse:
         provider=llm.settings.provider, model=llm.settings.model,
         profile_summary=summary, explanations=explanations,
     )
+
+app.include_router(chat_router)
