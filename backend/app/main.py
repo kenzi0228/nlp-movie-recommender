@@ -24,6 +24,7 @@ from app.schemas import LLMExplainRequest, LLMExplainResponse, QuestionnaireAnsw
 from app.services.catalog import build_catalog
 from app.services.llm import LLMClient, LLMError
 from app.services.recommender import Recommender
+from app.routers import explore
 
 load_dotenv()
 logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -56,6 +57,7 @@ origins = [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:5173")
 app.add_middleware(
     CORSMiddleware, allow_origins=origins, allow_methods=["*"], allow_headers=["*"],
 )
+app.include_router(explore.router)  # carte de similarité et films similaires (/map, /similar)
 
 
 def get_recommender() -> Recommender:
