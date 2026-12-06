@@ -219,8 +219,9 @@ def reduce_2d(x: np.ndarray, method: str = "umap") -> np.ndarray:
     - UMAP : non linéaire, préserve les voisinages locaux (films proches
       restent proches) et une partie de la structure globale ; métrique
       cosinus, cohérente avec le reste du moteur.
-    - t-SNE : très bon sur le local, mais distances entre groupes peu
-      interprétables et plus lent ; proposé en option.
+    - t-SNE : le meilleur sur les voisinages locaux, mais distances et tailles
+      des groupes peu interprétables, et pas de `transform` pour placer un
+      nouveau point ; proposé en option (voir le notebook 03).
     """
     if method == "pca":
         return PCA(n_components=2, random_state=RANDOM_STATE).fit_transform(x)
