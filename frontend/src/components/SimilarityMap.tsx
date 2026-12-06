@@ -121,8 +121,22 @@ export default function SimilarityMap({ highlightIds = [], height = 520 }: Props
 
   const active = hoverCluster ?? focusCluster;
   // Points à surligner : recommandations, film sélectionné et ses voisins présents sur la carte.
-  const highlighted = highlightIds.map((id) => derived.byId.get(id)).filter(Boolean) as MapPoint[];
   const selectedPoint = selected ? derived.byId.get(selected) : undefined;
+  // Marqueurs dorés : recommandations (étiquette « #rang titre ») puis film sélectionné.
+  // Deux points très proches auraient des étiquettes superposées : chaque étiquette
+  // descend d'une ligne par point déjà placé à moins de 0,05 (coordonnées normalisées).
+  const goldBase = [
+    ...highlightIds.flatMap((id, i) => {
+      const p = derived.byId.get(id);
+      return p ? [{ ...p, label: `#${i + 1} ${p.title}` }] : [];
+    }),
+    ...(selectedPoint && !highlightIds.includes(selectedPoint.movie_id)
+      ? [{ ...selectedPoint, label: selectedPoint.title }] : []),
+  ];
+  const gold = goldBase.map((p, i) => ({
+    ...p,
+    dy: 15 * goldBase.slice(0, i).filter((q) => Math.hypot(q.x - p.x, q.y - p.y) < 0.05).length,
+  }));
   const neighbourPoints = (similar?.similar ?? [])
     .map((s) => derived.byId.get(s.movie_id))
     .filter(Boolean) as MapPoint[];
@@ -194,19 +208,27 @@ export default function SimilarityMap({ highlightIds = [], height = 520 }: Props
               onClick={onPointClick}
             />
             {/* Films mis en évidence (recommandations) puis film sélectionné : gros marqueur doré. */}
-            {[...highlighted, ...(selectedPoint ? [selectedPoint] : [])].length > 0 && (
+            {gold.length > 0 && (
               <Scatter
-                data={[...highlighted, ...(selectedPoint ? [selectedPoint] : [])]}
-                shape={(p: { cx?: number; cy?: number; payload?: MapPoint }) => (
-                  <g>
-                    <circle cx={p.cx} cy={p.cy} r={9} fill="#f5b942" stroke="#171a21" strokeWidth={2} />
-                    <text x={(p.cx ?? 0) + 12} y={p.cy} dominantBaseline="central" className="map-point-label">
-                      {p.payload?.title}
-                    </text>
-                  </g>
+                data={gold}
+                shape={(p: { cx?: number; cy?: number }) => (
+                  <circle cx={p.cx} cy={p.cy} r={9} fill="#f5b942" stroke="#171a21" strokeWidth={2} />
                 )}
                 isAnimationActive={false}
                 onClick={onPointClick}
+              />
+            )}
+            {/* Étiquettes dessinées après tous les marqueurs, pour qu'aucun cercle ne les masque. */}
+            {gold.length > 0 && (
+              <Scatter
+                data={gold}
+                shape={(p: { cx?: number; cy?: number; payload?: { label: string; dy: number } }) => (
+                  <text x={(p.cx ?? 0) + 12} y={(p.cy ?? 0) + (p.payload?.dy ?? 0)} dominantBaseline="central"
+                    className="map-point-label">
+                    {p.payload?.label}
+                  </text>
+                )}
+                isAnimationActive={false}
               />
             )}
           </ScatterChart>
