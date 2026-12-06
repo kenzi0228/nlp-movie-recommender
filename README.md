@@ -6,8 +6,12 @@ Thème choisi : **recommandation de films fondée sur l'analyse sémantique** (T
 
 - Sujet complet : [docs/sujet-projet-nlp.pdf](docs/sujet-projet-nlp.pdf)
 - Méthodologie et justification des choix : [docs/methodologie.md](docs/methodologie.md)
-- Notebook de reproductibilité (Kaggle → `movies.csv` → embeddings → recommandation) :
-  [notebooks/01_preparation_donnees.ipynb](notebooks/01_preparation_donnees.ipynb)
+- Notebooks :
+  - reproductibilité (Kaggle → `movies.csv` → embeddings → recommandation) :
+    [notebooks/01_preparation_donnees.ipynb](notebooks/01_preparation_donnees.ipynb)
+  - comparaison des embeddings (TF-IDF, Word2Vec, fastText, SBERT, moteur complet)
+    et évaluation chiffrée sur 30 requêtes annotées :
+    [notebooks/02_comparaison_embeddings.ipynb](notebooks/02_comparaison_embeddings.ipynb)
 
 ## Fonctionnement
 
@@ -26,7 +30,7 @@ Thème choisi : **recommandation de films fondée sur l'analyse sémantique** (T
 
 | Couche | Technologies |
 |---|---|
-| Backend | Python 3.12, FastAPI, sentence-transformers, scikit-learn, pandas |
+| Backend | Python 3.12, FastAPI, sentence-transformers, scikit-learn, pandas, gensim (notebook) |
 | Frontend | React 18, TypeScript, Vite, Recharts |
 | Données | `backend/data/movies.csv` (14 008 films TMDB, construit par `prepare_dataset.py` depuis Kaggle) |
 
@@ -76,15 +80,22 @@ puis `LLM_PROVIDER=ollama` (modèle `llama3.2` par défaut). Alternatives :
 `GET /health` indique si le LLM est disponible ; `POST /explain-llm` reformule les
 résultats du moteur, qui restent la source de vérité.
 
-### Notebook de reproductibilité
+### Notebooks
 
-Rejoue toutes les transformations de données avec leurs effectifs et graphiques,
-en réutilisant les fonctions du backend. Depuis `backend/` avec le venv activé :
+- `01_preparation_donnees.ipynb` rejoue toutes les transformations de données avec
+  leurs effectifs et graphiques, en réutilisant les fonctions du backend.
+- `02_comparaison_embeddings.ipynb` entraîne Word2Vec et fastText (gensim) sur le
+  catalogue, les compare au TF-IDF, à SBERT et au moteur complet sur le jeu de
+  requêtes `backend/data/eval_queries.csv` (Precision@10, Recall@10, MRR, nDCG@10,
+  requêtes françaises puis anglaises) et conclut sur le choix du modèle.
+  Exécution complète : environ 3 minutes sur CPU une fois les embeddings en cache.
+
+Depuis `backend/` avec le venv activé :
 
 ```bash
 pip install nbformat nbconvert ipykernel matplotlib
 python -m ipykernel install --user --name nlp-movie --display-name "Python (nlp-movie)"
-jupyter notebook ../notebooks/01_preparation_donnees.ipynb
+jupyter notebook ../notebooks/
 ```
 
 ### Frontend (port 5173)
@@ -118,6 +129,7 @@ backend/
       scoring.py         # formules de scoring sémantique / structuré / final
       explain.py         # explications par gabarits
       llm_explain.py     # bonus A : prompt et parsing des explications LLM
+      evaluation.py      # métriques P@k, R@k, MRR, nDCG@k sur le jeu de requêtes
     services/
       catalog.py         # chargement CSV, embeddings par champ, TF-IDF
       recommender.py     # orchestration du pipeline
@@ -126,6 +138,7 @@ backend/
     download_kaggle.py   # télécharge les fichiers bruts TMDB (Kaggle)
     prepare_dataset.py   # filtre et dérive les champs -> movies.csv
     movies.csv           # 14 008 films (versionné)
+    eval_queries.csv     # 30 requêtes annotées (FR + EN) pour l'évaluation
   tests/
 frontend/
   src/
@@ -133,6 +146,7 @@ frontend/
     components/Results.tsx         # profil, radar, barres, top 3, classement
 notebooks/
   01_preparation_donnees.ipynb     # reproductibilité : Kaggle -> movies.csv -> embeddings
+  02_comparaison_embeddings.ipynb  # TF-IDF / Word2Vec / fastText / SBERT : évaluation chiffrée
 docs/
 ```
 
@@ -143,6 +157,7 @@ docs/
 | 1. Questionnaire mixte | `frontend/src/components/Questionnaire.tsx`, `backend/app/schemas.py` |
 | 2. Dataset de référence documenté | `backend/data/`, `docs/methodologie.md` §1 |
 | 3. Moteur sémantique (SBERT, cosinus) | `backend/app/nlp/embeddings.py`, `services/catalog.py` |
+| 3. Embeddings de mots (Word2Vec, fastText) et justification du modèle | `notebooks/02_comparaison_embeddings.ipynb`, `docs/methodologie.md` §8 |
 | 4. Scoring défini et justifié | `backend/app/nlp/scoring.py`, `docs/methodologie.md` §4 |
 | 5. Top 3 expliqué | `backend/app/nlp/explain.py`, `services/recommender.py` |
 | 6. Visualisation | `frontend/src/components/Results.tsx` |

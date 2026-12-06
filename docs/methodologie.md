@@ -31,7 +31,7 @@ renseignées). Résultat : **14 008 films**, de 1902 à 2017, 20 catégories.
 | `Keywords` | `tagline` + genres (anglais) | vue complémentaire du synopsis |
 
 Les champs `Mood` et `Era` sont **dérivés** (TMDB ne les fournit pas) ; la règle est
-documentée dans `prepare_dataset.py` et c'est une limite connue (§7).
+documentée dans `prepare_dataset.py` et c'est une limite connue (§9).
 
 **Langue.** Les synopsis et mots-clés sont en anglais, le questionnaire en français.
 C'est précisément ce que permet le modèle SBERT multilingue : l'espace vectoriel est
@@ -74,8 +74,7 @@ cochés à **tous** les genres du film, pas seulement à la catégorie.
 **Pourquoi pas Word2Vec / GloVe / fastText seuls ?** Ils donnent un vecteur par mot
 indépendant du contexte ; la moyenne des mots d'une phrase perd l'ordre et la
 négation, et les mots rares ou composés (« huis clos », « post-apocalyptique ») sont
-mal couverts. Ils restent une bonne référence pédagogique et peuvent être ajoutés en
-comparaison dans le notebook.
+mal couverts. La comparaison chiffrée avec Word2Vec et fastText est présentée au §8.
 
 **Mesure : similarité cosinus.** Les embeddings sont normalisés (norme L2 = 1) à
 l'encodage ; le cosinus se réduit à un produit scalaire, invariant à la longueur du
@@ -242,7 +241,83 @@ reformulation en langage naturel, conforme au sujet :
   seulement si `/health` indique un LLM disponible ; les textes générés s'affichent
   à côté des explications par règles, jamais à leur place.
 
-## 8. Limites et pistes
+## 8. Évaluation comparative des embeddings
+
+Le sujet demande des embeddings de mots **et** des embeddings contextuels, et de
+justifier le modèle retenu. Le notebook
+[`notebooks/02_comparaison_embeddings.ipynb`](../notebooks/02_comparaison_embeddings.ipynb)
+compare cinq méthodes de classement sur un jeu de requêtes annotées.
+
+### 8.1 Protocole
+
+- **Requêtes** (`backend/data/eval_queries.csv`) : 30 demandes rédigées en français
+  comme dans le questionnaire, réparties en genres (braquage, zombies…), thèmes
+  (IA et sentiments, voyage dans le temps…), atmosphères (maison hantée, Paris
+  rêveur…) et époques (Seconde Guerre mondiale, Antiquité, Far West). Chacune a une
+  traduction anglaise (`query_en`).
+- **Jugements de pertinence** : 3 à 5 films par requête (128 au total), choisis
+  *avant* d'exécuter les modèles parmi des films connus qui répondent sans ambiguïté
+  à la demande, et dont le synopsis ou les mots-clés TMDB décrivent bien cette
+  demande. Les `MovieID` sont vérifiés par un test (`tests/test_evaluation.py`).
+- **Méthodes** :
+  - *TF-IDF* : baseline lexicale du catalogue (`services/catalog.py`) ;
+  - *Word2Vec* et *fastText* : entraînés avec gensim (skip-gram, dimension 100,
+    fenêtre 5, 15 époques) sur les synopsis + thèmes du catalogue (≈ 975 000 mots) ;
+    vecteur de document = moyenne des vecteurs de mots hors mots vides ;
+  - *SBERT* : score sémantique `S_sem` du moteur (§4.1-4.2), texte libre seul ;
+  - *Moteur complet* : `Recommender.recommend`, score final `S_final` (§4.5).
+- **Métriques** (`backend/app/nlp/evaluation.py`) : Precision@10, Recall@10, MRR
+  (calculé sur les 50 premiers résultats) et nDCG@10, avec une pertinence binaire et
+  une moyenne sur les requêtes. Chaque méthode est évaluée sur les requêtes
+  françaises puis sur leurs traductions anglaises.
+
+### 8.2 Résultats
+
+| Méthode | P@10 FR | R@10 FR | MRR FR | nDCG@10 FR | nDCG@10 EN | FR / EN |
+|---|---|---|---|---|---|---|
+| TF-IDF | 0,000 | 0,000 | 0,005 | 0,000 | 0,103 | 0 % |
+| Word2Vec | 0,007 | 0,017 | 0,017 | 0,015 | 0,143 | 10 % |
+| fastText | 0,007 | 0,017 | 0,038 | 0,017 | 0,186 | 9 % |
+| SBERT (`S_sem`) | 0,073 | 0,183 | 0,204 | 0,133 | 0,177 | 75 % |
+| Moteur complet (`S_final`) | **0,157** | **0,380** | **0,563** | **0,366** | **0,422** | 87 % |
+
+En anglais : MRR de 0,146 (TF-IDF), 0,207 (Word2Vec), 0,301 (fastText), 0,266
+(SBERT) et 0,645 (moteur complet). Un témoin « popularité seule », qui renvoie les
+mêmes films quelle que soit la requête, obtient un nDCG@10 de 0,028.
+
+Observations :
+
+- **Langue.** TF-IDF, Word2Vec et fastText, construits sur un corpus anglais,
+  s'effondrent en français : 55 % des mots d'une requête française sont hors du
+  vocabulaire Word2Vec, et les n-grammes de fastText ne relient pas *requin* à
+  *shark*. SBERT multilingue conserve 75 % de son score. Une requête et sa
+  traduction partagent en moyenne 7 films sur 10 avec SBERT, contre 0,1 avec les
+  embeddings de mots.
+- **À langue égale**, fastText entraîné dans le domaine fait jeu égal avec SBERT en
+  anglais (nDCG@10 0,186 contre 0,177) : l'écart entre les deux n'est pas significatif
+  sur 30 requêtes.
+- **Contexte.** Exemples qualitatifs du notebook : *bank* (banque ou rive) n'a qu'un
+  vecteur dans Word2Vec et fastText, appris au sens financier ; une requête sur une
+  rive de rivière fait alors remonter des films de braquage en TF-IDF et en fastText,
+  pas avec SBERT. Une paraphrase française sans mot commun avec le synopsis de *Her*
+  le place 35ᵉ sur 14 008 avec SBERT, au-delà du 2 000ᵉ rang avec les embeddings de mots.
+- **Scoring.** Le moteur complet multiplie le nDCG@10 de SBERT par 2,75 en français,
+  surtout grâce au prior de popularité (§4.4). Ce gain est probablement surestimé :
+  les films annotés sont très connus (centile de popularité médian de 98 %).
+
+### 8.3 Conclusion
+
+Le choix de **SBERT multilingue** est justifié par le cas d'usage : une demande en
+français comparée à un catalogue en anglais. Sur les requêtes françaises, il
+obtient un nDCG@10 environ 8 fois supérieur à Word2Vec et fastText, sans
+entraînement ni traduction, et il interprète les mots selon leur contexte. Les
+embeddings de mots restent compétitifs lorsque la requête est dans la langue du
+corpus, mais ils demanderaient une traduction systématique des réponses au
+questionnaire. Le scoring pondéré (§4) ajoute un gain net en départageant les films
+que SBERT juge proches de la demande. Limites : 30 requêtes et des jugements binaires
+incomplets ; seuls les écarts d'un ordre de grandeur sont robustes.
+
+## 9. Limites et pistes
 
 - `Mood` et `Era` sont déduits par règles (genres, mots-clés) et non annotés : un
   drame peut être léger, un film « futur » peut se passer de nos jours. Piste :
@@ -254,4 +329,4 @@ reformulation en langage naturel, conforme au sujet :
 - Les bornes de calibrage par champ sont empiriques ; à réestimer si le modèle ou
   le format des textes change.
 - Bonus possibles : chatbot de clarification (bonus B), RAG sur les synopsis
-  (bonus C), comparaison Word2Vec dans le notebook.
+  (bonus C).
