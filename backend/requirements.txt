@@ -4,6 +4,7 @@ pydantic>=2.7
 pandas>=2.2
 numpy>=1.26
 scikit-learn>=1.5
+umap-learn>=0.5.7  # carte de similarité (data/build_projection.py), compatible Python 3.12
 sentence-transformers>=3.0
 torch>=2.3
 python-dotenv>=1.0
