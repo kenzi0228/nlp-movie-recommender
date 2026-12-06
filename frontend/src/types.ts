@@ -106,3 +106,53 @@ export const DEFAULT_ANSWERS: QuestionnaireAnswers = {
   likes_twists: null,
   open_to_animation: true,
 };
+
+// --- Exploration : carte de similarité (GET /map) et films similaires (GET /similar/{id})
+
+export interface MapPoint {
+  movie_id: string;
+  title: string;
+  year: number;
+  category: string;
+  x: number; // coordonnées 2D (UMAP) normalisées dans [0, 1]
+  y: number;
+  cluster: number;
+}
+
+export interface MapCluster {
+  id: number;
+  name: string; // catégorie dominante · 2 thèmes les plus caractéristiques (c-TF-IDF)
+  size: number;
+  top_terms: string[];
+  top_category: string;
+  category_share: number;
+  examples: string[];
+}
+
+export interface SimilarityMapData {
+  meta: {
+    n_movies: number;
+    method: string;
+    k: number;
+    silhouette: number;
+    model: string;
+    trustworthiness: Record<string, number>;
+  };
+  clusters: MapCluster[];
+  movies: MapPoint[];
+}
+
+export interface SimilarMovie {
+  movie_id: string;
+  title: string;
+  year: number;
+  category: string;
+  genres: string[];
+  score: number; // similarité cosinus des synopsis
+}
+
+export interface SimilarResponse {
+  movie: Omit<SimilarMovie, "score"> & { synopsis: string };
+  field: string;
+  similar: SimilarMovie[];
+}
