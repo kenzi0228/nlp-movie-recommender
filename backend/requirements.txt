@@ -5,6 +5,8 @@ pandas>=2.2
 numpy>=1.26
 scikit-learn>=1.5
 sentence-transformers>=3.0
+# Word2Vec / fastText pour le notebook de comparaison (4.3.3+ : roues Python 3.12)
+gensim>=4.3.3
 torch>=2.3
 python-dotenv>=1.0
 pytest>=8.0
