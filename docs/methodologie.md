@@ -219,6 +219,8 @@ période, atmosphère, avertissement si le film dépasse la tolérance déclaré
 - Cartes de recommandation avec barre de score, badges de thèmes/genres reconnus,
   tableau des contributions.
 - Classement complet dépliable et formule de scoring affichée.
+- Carte de similarité du catalogue (clusters sémantiques, films similaires, recommandations
+  placées sur la carte) : voir §9.
 
 ## 7. Bonus A : explications personnalisées par un LLM (facultatif)
 
@@ -255,3 +257,119 @@ reformulation en langage naturel, conforme au sujet :
   le format des textes change.
 - Bonus possibles : chatbot de clarification (bonus B), RAG sur les synopsis
   (bonus C), comparaison Word2Vec dans le notebook.
+
+## 9. Carte de similarité et clustering
+
+Le sujet cite le **clustering sémantique** parmi les techniques de similarité et les
+**cartes de similarité** parmi les visualisations attendues. Ce module ne modifie pas le
+scoring : il aide à explorer le catalogue et à situer les recommandations. Le code est dans
+`backend/data/build_projection.py`, la démarche complète et ses figures dans
+`notebooks/03_clustering_semantique.ipynb`.
+
+### 9.1 Méthode
+
+| Étape | Choix | Justification |
+|---|---|---|
+| Films | 3 000 plus votés (≥ 277 votes) | une carte de 14 000 points est illisible ; films reconnaissables |
+| Texte | embedding SBERT du **synopsis** (cache existant, aucun recalcul) | texte le plus spécifique ; l'atmosphère, dérivée du genre, biaiserait la comparaison avec les genres |
+| Clustering | KMeans sur les vecteurs **384 D** normalisés | pour des vecteurs de norme 1, ‖a−b‖² = 2 − 2·cos(a, b) : KMeans respecte le cosinus ; la 2D déforme les distances, elle ne sert qu'à l'affichage |
+| Choix de k | silhouette (cosinus) maximale sur k = 6…20, avec la courbe d'inertie en appui | en dessous de 6, des groupes trop larges pour être nommés ; au-delà de 20, une légende illisible |
+| Nom des clusters | catégorie majoritaire + 2 thèmes TMDB au meilleur c-TF-IDF | thèmes fréquents dans le cluster et rares ailleurs ; marqueurs techniques et thèmes explicites (liste de `config.py`) exclus |
+| Projection 2D | UMAP (cosinus, 15 voisins, `min_dist` 0,1), comparé à PCA et t-SNE | voir 9.3 |
+| Reproductibilité | graine 42 pour KMeans, UMAP, PCA et t-SNE ; tri stable des films | deux exécutions produisent un `projection.json` identique octet par octet |
+
+Formule c-TF-IDF (celle de BERTopic) : tous les thèmes des films d'un cluster c forment un document,
+et `score(t, c) = tf(t, c) / |c| · log(1 + A / f(t))`, où `f(t)` est la fréquence totale du thème
+et `A` le nombre moyen de thèmes par cluster. Un premier essai avec un TF-IDF classique sur
+7 documents faisait ressortir des thèmes rares cités deux fois (« roommate », « individual ») ;
+normaliser par la taille du cluster corrige ce biais.
+
+`projection.json` (374 Ko, coordonnées normalisées dans [0, 1] et arrondies à 3 décimales,
+un film par ligne pour des diffs lisibles) contient `movie_id`, titre, année, catégorie, `x`, `y`,
+cluster, ainsi que la fiche de chaque cluster (nom, taille, termes, 3 films les plus proches du
+centroïde) et les métriques du choix de k.
+
+### 9.2 Choix de k
+
+| k | 2 | 6 | **7** | 10 | 15 | 20 |
+|---|---|---|---|---|---|---|
+| silhouette (cosinus) | 0,061 | 0,0466 | **0,0467** | 0,043 | 0,045 | 0,041 |
+
+- La silhouette est faible en valeur absolue, ce qui est attendu : en 384 dimensions les distances se
+  concentrent, et les sujets de films se recouvrent. Elle sert à **comparer** les valeurs de k entre elles.
+- Elle est maximale à k = 2, une partition trop grossière pour une carte, puis décroît avec un second
+  pic à k = 15. L'inertie n'a pas de coude franc (≈ 10 par la méthode de la distance à la corde).
+- **k = 7** est retenu : meilleure silhouette de la plage 6-20 (à égalité pratique avec k = 6), et
+  7 clusters tiennent dans une palette de 8 couleurs distinctes.
+
+### 9.3 Projection : PCA, UMAP, t-SNE
+
+La *trustworthiness* (10 voisins, métrique cosinus) mesure la part des voisins 2D qui sont de vrais voisins en 384 D.
+
+| Méthode | trustworthiness | Remarque |
+|---|---|---|
+| PCA | 0,693 | 2 axes = 8 % de la variance ; clusters superposés |
+| **UMAP** | **0,815** | clusters en régions contiguës, structure globale conservée |
+| t-SNE | 0,897 | meilleurs voisinages locaux |
+
+t-SNE préserve mieux les voisinages immédiats ; UMAP est retenu parce qu'il conserve davantage la
+position relative des groupes, qu'un modèle ajusté peut placer de nouveaux points (`transform`), par
+exemple une requête utilisateur, et que c'est la méthode du cahier des charges.
+`--method tsne` produit l'autre carte. La recherche de films similaires ne dépend pas de la projection.
+
+### 9.4 Résultats
+
+| # | Nom automatique | Films | Lecture |
+|---|---|---|---|
+| 1 | Aventure · magic, witch | 406 | magie, quêtes, mythologie (Seigneur des anneaux, Narnia, Conan) |
+| 2 | Comédie · love, romantic comedy | 404 | histoires d'amour, comédies romantiques |
+| 3 | Action · undercover, fbi agent | 496 | espionnage, enquêtes, braquages (Heat, Skyfall, Inception) |
+| 4 | Drame · world war ii, sport | 378 | drames sombres hétérogènes : le cluster le moins cohérent |
+| 5 | Action · dystopia, alien | 409 | science-fiction : extraterrestres, dystopies, espace |
+| 6 | Comédie · sport, friendship | 503 | récits de vie, amitié, adolescence |
+| 7 | Horreur · supernatural, teenager | 404 | surnaturel et menaces (maisons hantées, tueurs) |
+
+Clusters et genres TMDB (genre principal) :
+
+| Mesure | Clusters KMeans | Partition aléatoire |
+|---|---|---|
+| Pureté | 0,368 | 0,208 |
+| Pureté souple (un des genres du film) | 0,578 | 0,415 |
+| ARI | 0,088 | 0,000 |
+| NMI | 0,139 | 0,009 |
+
+L'accord avec les genres est faible mais nettement supérieur au hasard. Aucun cluster n'est
+mono-genre : la catégorie dominante ne dépasse jamais 43 % des films. Les clusters regroupent les
+films selon **ce que raconte le synopsis** (espionnage, menace extraterrestre, magie), un critère
+transversal aux genres éditoriaux. Par exemple, le cluster 5 réunit de l'Action, de l'Aventure, du
+Drame et de la Science-fiction autour du même sujet.
+
+**Films similaires.** `GET /similar/{movie_id}` calcule le cosinus entre le synopsis du film et ceux
+des 14 008 films (un produit matrice-vecteur, environ 10 ms). Les voisins de *The Dark Knight* sont
+tous des films Batman (cosinus 0,72 à 0,80). Ceux d'*Inception* (*Identity Thief*, *Sneakers*,
+*Kingsman*) montrent la limite : le synopsis parle d'un voleur et d'espionnage industriel, pas de
+rêves ni du ton du film.
+
+**Interface.** L'onglet « Explorer » affiche la carte avec Recharts : couleur par cluster, numéro du
+cluster écrit au centre (l'identité ne repose pas sur la seule couleur), légende qui met un cluster
+en avant au survol ou au clic, titre au survol, recherche par titre, et panneau des 10 films les plus
+similaires au clic. Sur la page de résultats, les 3 recommandations sont placées en doré sur la même
+carte.
+
+![Carte de similarité et films similaires](images/carte-films-similaires.png)
+
+![Recommandations sur la carte](images/carte-recommandations.png)
+
+### 9.5 Limites
+
+- **Partition stricte** : la silhouette faible montre des frontières floues ; un film appartient à un
+  seul cluster alors que son sujet est souvent multiple. Pistes : HDBSCAN (avec points de bruit),
+  mélange gaussien, ou clustering sur la concaténation synopsis + thèmes.
+- **Synopsis seul** : la carte reflète l'intrigue, pas le ton (*Monsters, Inc.*, dont le synopsis parle
+  de monstres qui effraient des enfants, se retrouve près des films d'horreur).
+- **Projection** : distances entre clusters éloignés et tailles apparentes non interprétables.
+- **Biais de popularité** : la carte couvre 3 000 films, surtout anglophones et récents ; `/similar`
+  cherche parmi les 14 008. Un film recommandé peut donc être absent de la carte.
+- **Noms automatiques** : en anglais (thèmes TMDB) et peu fiables pour un cluster hétérogène (n° 4).
+- **Version d'UMAP** : umap-learn annonce un changement d'algorithme par défaut ; la dépendance est
+  bornée à `<0.7` pour que la carte reste reproductible.
