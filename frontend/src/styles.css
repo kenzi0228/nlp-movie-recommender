@@ -122,3 +122,13 @@ button.ghost.small { padding: 4px 10px; font-size: 0.8rem; }
 .map-tooltip .muted { color: var(--muted); }
 .map-cluster-label { fill: #e8eaf0; font-size: 13px; font-weight: 700; paint-order: stroke; stroke: #0f1115; stroke-width: 3px; pointer-events: none; }
 .map-point-label { fill: #e8eaf0; font-size: 12px; font-weight: 600; paint-order: stroke; stroke: #0f1115; stroke-width: 3px; pointer-events: none; }
+
+/* Le dialogue reprend les couleurs et les contrôles du questionnaire. */
+.mode-switch { margin-bottom: 20px; }
+.chat-log { display: grid; gap: 10px; margin: 18px 0; }
+.bubble { margin: 0; padding: 10px 14px; max-width: 85%; border-radius: 12px; background: var(--panel-2); justify-self: start; overflow-wrap: anywhere; }
+.bubble.user { justify-self: end; background: #243043; }
+.bubble strong { display: block; color: var(--accent-2); font-size: .8rem; margin-bottom: 4px; }
+.bubble.user strong { color: var(--accent); }
+.chat-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.chat-actions small { color: var(--muted); }

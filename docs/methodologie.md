@@ -31,7 +31,7 @@ renseignées). Résultat : **14 008 films**, de 1902 à 2017, 20 catégories.
 | `Keywords` | `tagline` + genres (anglais) | vue complémentaire du synopsis |
 
 Les champs `Mood` et `Era` sont **dérivés** (TMDB ne les fournit pas) ; la règle est
-documentée dans `prepare_dataset.py` et c'est une limite connue (§9).
+documentée dans `prepare_dataset.py` et c'est une limite connue (§11).
 
 **Langue.** Les synopsis et mots-clés sont en anglais, le questionnaire en français.
 C'est précisément ce que permet le modèle SBERT multilingue : l'espace vectoriel est
@@ -74,7 +74,7 @@ cochés à **tous** les genres du film, pas seulement à la catégorie.
 **Pourquoi pas Word2Vec / GloVe / fastText seuls ?** Ils donnent un vecteur par mot
 indépendant du contexte ; la moyenne des mots d'une phrase perd l'ordre et la
 négation, et les mots rares ou composés (« huis clos », « post-apocalyptique ») sont
-mal couverts. La comparaison chiffrée avec Word2Vec et fastText est présentée au §8.
+mal couverts. La comparaison chiffrée avec Word2Vec et fastText est présentée au §9.
 
 **Mesure : similarité cosinus.** Les embeddings sont normalisés (norme L2 = 1) à
 l'encodage ; le cosinus se réduit à un produit scalaire, invariant à la longueur du
@@ -219,7 +219,7 @@ période, atmosphère, avertissement si le film dépasse la tolérance déclaré
   tableau des contributions.
 - Classement complet dépliable et formule de scoring affichée.
 - Carte de similarité du catalogue (clusters sémantiques, films similaires, recommandations
-  placées sur la carte) : voir §9.
+  placées sur la carte) : voir §10.
 
 ## 7. Bonus A : explications personnalisées par un LLM (facultatif)
 
@@ -243,14 +243,45 @@ reformulation en langage naturel, conforme au sujet :
   seulement si `/health` indique un LLM disponible ; les textes générés s'affichent
   à côté des explications par règles, jamais à leur place.
 
-## 8. Évaluation comparative des embeddings
+## 8. Bonus B : assistant conversationnel
+
+Le chat recueille les mêmes préférences que le questionnaire. À chaque tour,
+le navigateur envoie le dernier message, le profil courant et jusqu’à douze
+messages précédents à `POST /chat`. L’API ne stocke aucune session. Le prompt
+transmet au modèle les six derniers messages, les choix du catalogue et le
+profil. Il demande une réponse en français, une seule clarification à la fois
+et un objet JSON avec `reply`, `updates` et `ready`.
+
+**Validation.** Le serveur vérifie la structure de cet objet, puis applique
+chaque modification valide séparément. Il contrôle les champs du questionnaire,
+les valeurs autorisées pour l’atmosphère et la période, les booléens et les
+échelles de 1 à 5. Les genres et les thèmes sont comparés aux options du
+questionnaire. Une valeur inconnue conserve le choix précédent. Une liste
+vide explicite permet d’effacer une préférence. Les exclusions de genres
+nécessitent un indice dans le dialogue (« sans horreur », par exemple). Pour
+éviter qu’un exemple du prompt se retrouve dans le profil, le texte libre
+envoyé à SBERT conserve les mots de l’utilisateur.
+
+**Sans modèle.** Si le fournisseur est désactivé, inaccessible ou renvoie un
+objet inutilisable, des règles reprennent le profil disponible. Elles demandent
+l’envie libre, l’atmosphère, le cadre temporel et les genres à éviter. Les
+synonymes courants et « peu importe » permettent de poursuivre le dialogue.
+Une formulation inconnue peut nécessiter un nouvel échange.
+
+**Recommandation.** Quand le profil est prêt ou que l’utilisateur demande
+des films, le backend valide le questionnaire complet et appelle
+`Recommender.recommend()`. Le composant `Results` affiche ses titres, ses
+scores et ses explications. Le dialogue reste disponible pour modifier un
+critère et recalculer la sélection.
+
+## 9. Évaluation comparative des embeddings
 
 Le sujet demande des embeddings de mots **et** des embeddings contextuels, et de
 justifier le modèle retenu. Le notebook
 [`notebooks/02_comparaison_embeddings.ipynb`](../notebooks/02_comparaison_embeddings.ipynb)
 compare cinq méthodes de classement sur un jeu de requêtes annotées.
 
-### 8.1 Protocole
+### 9.1 Protocole
 
 - **Requêtes** (`backend/data/eval_queries.csv`) : 30 demandes rédigées en français
   comme dans le questionnaire, réparties en genres (braquage, zombies…), thèmes
@@ -273,7 +304,7 @@ compare cinq méthodes de classement sur un jeu de requêtes annotées.
   une moyenne sur les requêtes. Chaque méthode est évaluée sur les requêtes
   françaises puis sur leurs traductions anglaises.
 
-### 8.2 Résultats
+### 9.2 Résultats
 
 | Méthode | P@10 FR | R@10 FR | MRR FR | nDCG@10 FR | nDCG@10 EN | FR / EN |
 |---|---|---|---|---|---|---|
@@ -307,7 +338,7 @@ Observations :
   surtout grâce au prior de popularité (§4.4). Ce gain est probablement surestimé :
   les films annotés sont très connus (centile de popularité médian de 98 %).
 
-### 8.3 Conclusion
+### 9.3 Conclusion
 
 Le choix de **SBERT multilingue** est justifié par le cas d'usage : une demande en
 français comparée à un catalogue en anglais. Sur les requêtes françaises, il
@@ -319,21 +350,7 @@ questionnaire. Le scoring pondéré (§4) ajoute un gain net en départageant le
 que SBERT juge proches de la demande. Limites : 30 requêtes et des jugements binaires
 incomplets ; seuls les écarts d'un ordre de grandeur sont robustes.
 
-## 9. Limites et pistes
-
-- `Mood` et `Era` sont déduits par règles (genres, mots-clés) et non annotés : un
-  drame peut être léger, un film « futur » peut se passer de nos jours. Piste :
-  annoter l'atmosphère par classification zero-shot ou par un LLM local.
-- Le dataset s'arrête en 2017 ; environ 1 700 films n'ont aucun mot-clé (leur champ
-  `Themes` retombe sur les genres).
-- Le pré-calcul des embeddings (14 008 × 4 vues + 17 000 thèmes) prend quelques
-  minutes sur CPU au premier démarrage, puis est servi depuis le cache disque.
-- Les bornes de calibrage par champ sont empiriques ; à réestimer si le modèle ou
-  le format des textes change.
-- Bonus possibles : chatbot de clarification (bonus B), RAG sur les synopsis
-  (bonus C).
-
-## 9. Carte de similarité et clustering
+## 10. Carte de similarité et clustering
 
 Le sujet cite le **clustering sémantique** parmi les techniques de similarité et les
 **cartes de similarité** parmi les visualisations attendues. Ce module ne modifie pas le
@@ -341,7 +358,7 @@ scoring : il aide à explorer le catalogue et à situer les recommandations. Le 
 `backend/data/build_projection.py`, la démarche complète et ses figures dans
 `notebooks/03_clustering_semantique.ipynb`.
 
-### 9.1 Méthode
+### 10.1 Méthode
 
 | Étape | Choix | Justification |
 |---|---|---|
@@ -350,7 +367,7 @@ scoring : il aide à explorer le catalogue et à situer les recommandations. Le 
 | Clustering | KMeans sur les vecteurs **384 D** normalisés | pour des vecteurs de norme 1, ‖a−b‖² = 2 − 2·cos(a, b) : KMeans respecte le cosinus ; la 2D déforme les distances, elle ne sert qu'à l'affichage |
 | Choix de k | silhouette (cosinus) maximale sur k = 6…20, avec la courbe d'inertie en appui | en dessous de 6, des groupes trop larges pour être nommés ; au-delà de 20, une légende illisible |
 | Nom des clusters | catégorie majoritaire + 2 thèmes TMDB au meilleur c-TF-IDF | thèmes fréquents dans le cluster et rares ailleurs ; marqueurs techniques et thèmes explicites (liste de `config.py`) exclus |
-| Projection 2D | UMAP (cosinus, 15 voisins, `min_dist` 0,1), comparé à PCA et t-SNE | voir 9.3 |
+| Projection 2D | UMAP (cosinus, 15 voisins, `min_dist` 0,1), comparé à PCA et t-SNE | voir 10.3 |
 | Reproductibilité | graine 42 pour KMeans, UMAP, PCA et t-SNE ; tri stable des films | deux exécutions produisent un `projection.json` identique octet par octet |
 
 Formule c-TF-IDF (celle de BERTopic) : tous les thèmes des films d'un cluster c forment un document,
@@ -364,7 +381,7 @@ un film par ligne pour des diffs lisibles) contient `movie_id`, titre, année, c
 cluster, ainsi que la fiche de chaque cluster (nom, taille, termes, 3 films les plus proches du
 centroïde) et les métriques du choix de k.
 
-### 9.2 Choix de k
+### 10.2 Choix de k
 
 | k | 2 | 6 | **7** | 10 | 15 | 20 |
 |---|---|---|---|---|---|---|
@@ -377,7 +394,7 @@ centroïde) et les métriques du choix de k.
 - **k = 7** est retenu : meilleure silhouette de la plage 6-20 (à égalité pratique avec k = 6), et
   7 clusters tiennent dans une palette de 8 couleurs distinctes.
 
-### 9.3 Projection : PCA, UMAP, t-SNE
+### 10.3 Projection : PCA, UMAP, t-SNE
 
 La *trustworthiness* (10 voisins, métrique cosinus) mesure la part des voisins 2D qui sont de vrais voisins en 384 D.
 
@@ -392,7 +409,7 @@ position relative des groupes, qu'un modèle ajusté peut placer de nouveaux poi
 exemple une requête utilisateur, et que c'est la méthode du cahier des charges.
 `--method tsne` produit l'autre carte. La recherche de films similaires ne dépend pas de la projection.
 
-### 9.4 Résultats
+### 10.4 Résultats
 
 | # | Nom automatique | Films | Lecture |
 |---|---|---|---|
@@ -435,7 +452,7 @@ carte.
 
 ![Recommandations sur la carte](images/carte-recommandations.png)
 
-### 9.5 Limites
+### 10.5 Limites
 
 - **Partition stricte** : la silhouette faible montre des frontières floues ; un film appartient à un
   seul cluster alors que son sujet est souvent multiple. Pistes : HDBSCAN (avec points de bruit),
@@ -448,3 +465,16 @@ carte.
 - **Noms automatiques** : en anglais (thèmes TMDB) et peu fiables pour un cluster hétérogène (n° 4).
 - **Version d'UMAP** : umap-learn annonce un changement d'algorithme par défaut ; la dépendance est
   bornée à `<0.7` pour que la carte reste reproductible.
+
+## 11. Limites et pistes
+
+- `Mood` et `Era` sont déduits par règles (genres, mots-clés) et non annotés : un
+  drame peut être léger, un film « futur » peut se passer de nos jours. Piste :
+  annoter l'atmosphère par classification zero-shot ou par un LLM local.
+- Le dataset s'arrête en 2017 ; environ 1 700 films n'ont aucun mot-clé (leur champ
+  `Themes` retombe sur les genres).
+- Le pré-calcul des embeddings (14 008 × 4 vues + 17 000 thèmes) prend quelques
+  minutes sur CPU au premier démarrage, puis est servi depuis le cache disque.
+- Les bornes de calibrage par champ sont empiriques ; à réestimer si le modèle ou
+  le format des textes change.
+- Bonus possible : RAG sur les synopsis (bonus C).

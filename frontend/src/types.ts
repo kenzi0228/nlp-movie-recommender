@@ -156,3 +156,22 @@ export interface SimilarResponse {
   field: string;
   similar: SimilarMovie[];
 }
+
+// --- Mode conversation (POST /chat)
+
+// Le serveur autorise null pour les deux textes facultatifs du profil.
+export type ChatProfile = Omit<QuestionnaireAnswers, "favorite_memory" | "desired_feeling"> & {
+  favorite_memory: string | null;
+  desired_feeling: string | null;
+};
+export interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+export interface ChatResponse {
+  reply: string;
+  ready: boolean;
+  mode: "llm" | "rules";
+  answers: ChatProfile;
+  recommendations: RecommendationResponse | null;
+}

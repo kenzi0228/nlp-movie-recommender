@@ -100,6 +100,14 @@ puis `LLM_PROVIDER=ollama` (modèle `llama3.2` par défaut). Alternatives :
 `GET /health` indique si le LLM est disponible ; `POST /explain-llm` reformule les
 résultats du moteur, qui restent la source de vérité.
 
+### Bonus B : assistant conversationnel
+
+Dans « Mode conversation », décrivez votre envie, précisez un critère ou écrivez
+« Propose-moi des films ». Le chat utilise le même classement que le questionnaire.
+Avec la configuration Ollama ci-dessus, le modèle local aide à clarifier le profil.
+Avec `LLM_PROVIDER=none`, le dialogue fonctionne par questions prédéfinies.
+L’endpoint `POST /chat` reçoit le message, le profil et l’historique récent.
+
 ### Notebooks
 
 - `01_preparation_donnees.ipynb` rejoue toutes les transformations de données avec
@@ -109,6 +117,8 @@ résultats du moteur, qui restent la source de vérité.
   requêtes `backend/data/eval_queries.csv` (Precision@10, Recall@10, MRR, nDCG@10,
   requêtes françaises puis anglaises) et conclut sur le choix du modèle.
   Exécution complète : environ 3 minutes sur CPU une fois les embeddings en cache.
+- `03_clustering_semantique.ipynb` détaille le clustering sémantique et la carte de
+  similarité (choix de k, PCA/UMAP/t-SNE, clusters comparés aux genres).
 
 Depuis `backend/` avec le venv activé :
 
@@ -189,11 +199,12 @@ docs/
 | 1. Questionnaire mixte | `frontend/src/components/Questionnaire.tsx`, `backend/app/schemas.py` |
 | 2. Dataset de référence documenté | `backend/data/`, `docs/methodologie.md` §1 |
 | 3. Moteur sémantique (SBERT, cosinus) | `backend/app/nlp/embeddings.py`, `services/catalog.py` |
-| 3. Embeddings de mots (Word2Vec, fastText) et justification du modèle | `notebooks/02_comparaison_embeddings.ipynb`, `docs/methodologie.md` §8 |
+| 3. Embeddings de mots (Word2Vec, fastText) et justification du modèle | `notebooks/02_comparaison_embeddings.ipynb`, `docs/methodologie.md` §9 |
 | 4. Scoring défini et justifié | `backend/app/nlp/scoring.py`, `docs/methodologie.md` §4 |
 | 5. Top 3 expliqué | `backend/app/nlp/explain.py`, `services/recommender.py` |
 | 6. Visualisation | `frontend/src/components/Results.tsx`, carte de similarité `SimilarityMap.tsx` |
-| Clustering sémantique | `backend/data/build_projection.py`, `notebooks/03_clustering_semantique.ipynb`, `docs/methodologie.md` §9 |
+| Clustering sémantique | `backend/data/build_projection.py`, `notebooks/03_clustering_semantique.ipynb`, `docs/methodologie.md` §10 |
+| Bonus B. Conversation et affinage du profil | `backend/app/services/chat.py`, `frontend/src/components/ChatAssistant.tsx`, `docs/methodologie.md` §8 |
 | Bonus A. Explications LLM | `backend/app/services/llm.py`, `nlp/llm_explain.py`, `docs/methodologie.md` §7 |
 
 ## Équipe
