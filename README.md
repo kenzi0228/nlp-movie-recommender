@@ -1,9 +1,8 @@
 # CinéSens : recommandation de films par analyse sémantique
 
 Projet de NLP, ECE Paris, ING5 Data & IA, année 2026-2027.
-Sujet : *Analyse sémantique et systèmes intelligents de recommandation contextuelle*
-(enseignante : Sarah Malaeb). Nous avons choisi le thème 1 de l'annexe, la
-recommandation de films.
+Sujet : *Analyse sémantique et systèmes intelligents de recommandation contextuelle*.
+Nous avons choisi le thème 1 de l'annexe, la recommandation de films.
 
 **Dépôt GitHub : https://github.com/kenzi0228/nlp-movie-recommender**
 
@@ -35,7 +34,7 @@ le catalogue sur une carte où les films de sujet proche sont regroupés.
 | Comparaison TF-IDF, Word2Vec, fastText et SBERT, avec évaluation chiffrée | `notebooks/02_comparaison_embeddings.ipynb` |
 | Clustering sémantique et carte de similarité | `notebooks/03_clustering_semantique.ipynb` |
 | Justification détaillée des choix (données, modèle, formules) | `docs/methodologie.md` |
-| Sujet de l'enseignante | `docs/sujet-projet-nlp.pdf` |
+| Sujet du projet | `docs/sujet-projet-nlp.pdf` |
 
 Les notebooks sont committés avec leurs sorties : on peut les lire directement sur
 GitHub sans rien installer.
