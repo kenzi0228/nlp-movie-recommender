@@ -12,6 +12,8 @@ Thème choisi : **recommandation de films fondée sur l'analyse sémantique** (T
   - comparaison des embeddings (TF-IDF, Word2Vec, fastText, SBERT, moteur complet)
     et évaluation chiffrée sur 30 requêtes annotées :
     [notebooks/02_comparaison_embeddings.ipynb](notebooks/02_comparaison_embeddings.ipynb)
+  - clustering sémantique et carte de similarité (choix de k, PCA/UMAP, clusters vs genres) :
+    [notebooks/03_clustering_semantique.ipynb](notebooks/03_clustering_semantique.ipynb)
 
 ## Fonctionnement
 
@@ -25,12 +27,16 @@ Thème choisi : **recommandation de films fondée sur l'analyse sémantique** (T
 4. Le top 3 est renvoyé avec scores, critères contributifs et **explications par
    règles**, plus un radar d'affinité par catégorie et une comparaison avec une
    baseline lexicale TF-IDF.
+5. L'onglet **Explorer** affiche une **carte de similarité** des 3 000 films les plus
+   votés (UMAP sur les embeddings des synopsis, clusters sémantiques KMeans nommés
+   automatiquement) ; un clic sur un film liste ses 10 films les plus proches.
+   Les 3 recommandations sont aussi placées sur cette carte dans la page de résultats.
 
 ## Stack
 
 | Couche | Technologies |
 |---|---|
-| Backend | Python 3.12, FastAPI, sentence-transformers, scikit-learn, pandas, gensim (notebook) |
+| Backend | Python 3.12, FastAPI, sentence-transformers, scikit-learn, umap-learn, pandas, gensim (notebook) |
 | Frontend | React 18, TypeScript, Vite, Recharts |
 | Données | `backend/data/movies.csv` (14 008 films TMDB, construit par `prepare_dataset.py` depuis Kaggle) |
 
@@ -63,6 +69,20 @@ python data/prepare_dataset.py     # filtre, nettoie, dérive les champs -> movi
 
 - Documentation interactive : http://localhost:8000/docs
 - Tests : `pytest` depuis `backend/`
+
+### Carte de similarité (régénération facultative)
+
+`backend/data/projection.json` est versionné : la carte fonctionne sans cette étape.
+Pour la régénérer (après un changement du dataset ou des paramètres), depuis `backend/`
+avec le venv activé :
+
+```bash
+python data/build_projection.py              # UMAP, k choisi par silhouette (6 à 20), comparé à PCA
+python data/build_projection.py --method pca --k 12   # autre projection, k imposé
+```
+
+Le script réutilise les embeddings en cache (aucun recalcul) et fixe la graine
+aléatoire : deux exécutions donnent le même fichier.
 
 ### Bonus A : explications par un LLM (facultatif)
 
@@ -108,6 +128,12 @@ npm run dev
 
 Ouvrir http://localhost:5173. En développement, Vite proxifie `/api` vers le backend.
 
+### Routes d'exploration
+
+- `GET /map` : carte de similarité (`projection.json` : films avec x, y, cluster, et liste des clusters).
+- `GET /similar/{movie_id}?k=10` : les k films au synopsis le plus proche (cosinus SBERT),
+  avec leur score, parmi les 14 008 films. Exemple : `curl "http://localhost:8000/similar/T27205?k=5"`.
+
 ### Exemple d'appel direct
 
 ```bash
@@ -121,6 +147,7 @@ curl -X POST http://localhost:8000/recommend -H "Content-Type: application/json"
 backend/
   app/
     main.py              # API FastAPI (/health, /movies, /options, /recommend, /explain-llm)
+    routers/explore.py   # carte de similarité et films similaires (/map, /similar)
     config.py            # poids, seuils, modèle
     schemas.py           # schémas Pydantic (questionnaire, réponses)
     nlp/
@@ -139,14 +166,19 @@ backend/
     prepare_dataset.py   # filtre et dérive les champs -> movies.csv
     movies.csv           # 14 008 films (versionné)
     eval_queries.csv     # 30 requêtes annotées (FR + EN) pour l'évaluation
+    build_projection.py  # UMAP + KMeans + noms de clusters -> projection.json
+    projection.json      # carte des 3 000 films les plus votés (versionné)
   tests/
 frontend/
   src/
     components/Questionnaire.tsx   # questionnaire multi-étapes
-    components/Results.tsx         # profil, radar, barres, top 3, classement
+    components/Results.tsx         # profil, radar, barres, top 3, classement, carte
+    components/SimilarityMap.tsx   # carte de similarité + panneau des films similaires
+    components/Explorer.tsx        # onglet « Explorer »
 notebooks/
   01_preparation_donnees.ipynb     # reproductibilité : Kaggle -> movies.csv -> embeddings
   02_comparaison_embeddings.ipynb  # TF-IDF / Word2Vec / fastText / SBERT : évaluation chiffrée
+  03_clustering_semantique.ipynb   # choix de k, PCA/UMAP, clusters vs genres
 docs/
 ```
 
@@ -160,7 +192,8 @@ docs/
 | 3. Embeddings de mots (Word2Vec, fastText) et justification du modèle | `notebooks/02_comparaison_embeddings.ipynb`, `docs/methodologie.md` §8 |
 | 4. Scoring défini et justifié | `backend/app/nlp/scoring.py`, `docs/methodologie.md` §4 |
 | 5. Top 3 expliqué | `backend/app/nlp/explain.py`, `services/recommender.py` |
-| 6. Visualisation | `frontend/src/components/Results.tsx` |
+| 6. Visualisation | `frontend/src/components/Results.tsx`, carte de similarité `SimilarityMap.tsx` |
+| Clustering sémantique | `backend/data/build_projection.py`, `notebooks/03_clustering_semantique.ipynb`, `docs/methodologie.md` §9 |
 | Bonus A. Explications LLM | `backend/app/services/llm.py`, `nlp/llm_explain.py`, `docs/methodologie.md` §7 |
 
 ## Équipe

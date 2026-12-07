@@ -4,6 +4,7 @@ import {
   Radar, RadarChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import { api } from "../api";
+import SimilarityMap from "./SimilarityMap";
 import type { HealthInfo, LLMExplainResponse, QuestionnaireAnswers, Recommendation, RecommendationResponse } from "../types";
 
 interface Props {
@@ -167,6 +168,15 @@ export default function Results({ result, answers, onReset }: Props) {
       {result.recommendations.map((rec) => (
         <RecommendationCard key={rec.movie.movie_id} rec={rec} llmText={llmByMovie.get(rec.movie.movie_id)} />
       ))}
+
+      <div className="card">
+        <h2>Vos recommandations sur la carte de similarité</h2>
+        <p className="hint">
+          Les 3 films recommandés (en doré) dans la carte sémantique du catalogue : un film absent de la carte ne fait
+          pas partie des 3 000 plus votés. Cliquez sur un point pour voir ses films les plus proches.
+        </p>
+        <SimilarityMap highlightIds={result.recommendations.map((r) => r.movie.movie_id)} height={420} />
+      </div>
 
       <div className="card">
         <h2>Comment le score est calculé</h2>

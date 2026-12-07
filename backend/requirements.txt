@@ -4,6 +4,7 @@ pydantic>=2.7
 pandas>=2.2
 numpy>=1.26
 scikit-learn>=1.5
+umap-learn>=0.5.7,<0.7  # carte de similarité (data/build_projection.py), compatible Python 3.12
 sentence-transformers>=3.0
 # Word2Vec / fastText pour le notebook de comparaison (4.3.3+ : roues Python 3.12)
 gensim>=4.3.3
